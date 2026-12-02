@@ -206,43 +206,6 @@ body{background:var(--nuit);color:var(--craie);font-family:var(--display);overfl
   .jour{line-height:1.12}
 }
 @media (prefers-reduced-motion:reduce){.ecran,.volet{transition:none!important}}
-/* ===== Télés anciennes (Samsung 2018…) : navigateur sans grille CSS ni « gap » en flexbox.
-   Même mise en page refaite en flexbox, avec des marges à la place des « gap ». Ignoré par les navigateurs récents. ===== */
-@supports not (display:grid){
-  .ecran{display:flex;align-items:stretch}
-  .gauche{flex:1 1 0%;width:0}
-  .zone{flex:2.1 1 0%;width:0;margin-left:calc(var(--u)*2.2)}
-  .gauche>*{flex-shrink:0}   /* sinon les cadres s'écrasent et se chevauchent */
-  .gauche>*+*{margin-top:calc(var(--u)*0.7)}
-  .dehors>*+*{margin-top:calc(var(--u)*0.6)}
-  .dehors .ligne>*+*{margin-left:calc(var(--u)*1.2)}
-  .dehors .ligne .hum{margin-left:auto}
-  .pluie{display:flex;align-items:center;justify-content:space-between}
-  .pluie .resume{flex:1 1 auto;min-width:0;margin-right:calc(var(--u)*1)}
-  .pluie .q+.q{margin-left:calc(var(--u)*0.5)}
-  .pluie .q>*+*{margin-top:calc(var(--u)*0.3)}
-  .tendance .graphe{display:flex;align-items:stretch}
-  .tendance .graphe>div:nth-child(2){flex:1 1 auto;min-width:0;margin:0 calc(var(--u)*0.6)}
-  .jours>*+*{margin-top:calc(var(--u)*0.15)}
-  .jour{display:flex;align-items:baseline}
-  .jour .j{flex:none;width:calc(var(--u)*4.6)}
-  .jour .tps{flex:1 1 auto;min-width:0;margin:0 calc(var(--u)*0.8)}
-  .jour .tps i{width:20%}
-  /* Pièces : 4 par ligne, le salon compte double, sur 2 lignes qui remplissent la hauteur */
-  .zone .pieces{position:absolute;top:0;right:0;bottom:0;left:0;height:auto;display:flex;flex-wrap:wrap;align-content:stretch;margin:calc(var(--u)*-0.6)}
-  .piece{width:calc(25% - var(--u)*1.2);height:calc(50% - var(--u)*1.2);margin:calc(var(--u)*0.6)}
-  .piece.principale{width:calc(50% - var(--u)*1.2)}
-  .bas>*+*,.pied>*+*{margin-left:calc(var(--u)*0.8)}
-  .volet:not(.p15)>*+*{margin-top:calc(var(--u)*1)}
-  /* Volet : 15 jours en 5 colonnes × 3 lignes */
-  .p15 .grille{display:flex;flex-wrap:wrap;align-content:stretch;gap:0;margin:calc(var(--u)*-0.45)}
-  .p15 .jc{width:calc(20% - var(--u)*0.9);margin:calc(var(--u)*0.45)}
-  .p15 .jc .t4{display:flex}
-  .p15 .jc .e{display:flex}
-  .p15 .jc .e>div{flex:1 1 0%;min-width:0}
-  .p15 .jc .t4>div{flex:1 1 0%;min-width:0}
-  .p15 .jc .t4>div+div{margin-left:calc(var(--u)*0.35)}
-}
 </style>
 <script>
 /* Vue « météo seule » installable comme une appli (iPhone : Partager → Sur l'écran d'accueil ; Android : Installer l'application).
@@ -368,17 +331,6 @@ if (VUE_METEO) RACCOURCIS = [{ lien: "lieux.html?retour=meteo", texte: "📍 Lie
 })();
 var LIEU_MAISON = Math.abs(LIEU.lat - MAISON.lat) < 0.01 && Math.abs(LIEU.lon - MAISON.lon) < 0.01;         // au-delà, la tuile est grisée
 /* =============================================================== */
-
-/* Télés anciennes sans min() en CSS : on calcule l'unité --u en JavaScript (même formule), pour que tout tienne en hauteur
-   malgré la barre d'adresse du navigateur de la télé. */
-if (!(window.CSS && CSS.supports && CSS.supports("width", "min(1vw,1vh)"))) {
-  var uniteTele = function(){
-    var u = Math.min(window.innerWidth / 100, window.innerHeight * 1.7778 / 100);
-    document.documentElement.style.setProperty("--u", u.toFixed(2) + "px");
-  };
-  uniteTele();
-  window.addEventListener("resize", uniteTele);
-}
 
 function el(id){ return document.getElementById(id); }
 function fmt(n){ return (Math.round(n * 10) / 10).toFixed(1).replace(".", ","); }
