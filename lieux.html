@@ -17,6 +17,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--nuit);color:var(--craie);font-family:var(--display)}
 .page{max-width:720px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.tete{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.retour{flex:none;font:500 15px var(--display);color:var(--givre);background:var(--ardoise);border:1px solid var(--trait);border-radius:99px;padding:10px 18px;text-decoration:none;white-space:nowrap}
+.retour:hover,.retour:focus{border-color:var(--givre);outline:none}
 h1{margin:0;font-size:clamp(28px,5vw,40px);font-weight:700;letter-spacing:-.02em}
 .sous{color:var(--brume);margin-top:4px;font-size:15px}
 a{color:var(--givre)}
@@ -58,7 +61,10 @@ h2 .act{margin-left:auto;font:500 14px var(--mono);color:var(--givre);background
 </head>
 <body>
 <main class="page">
-  <h1>Recherche et favoris</h1>
+  <div class="tete">
+    <h1>Recherche et favoris</h1>
+    <a class="retour" id="retour" href="./">← Tableau de bord</a>
+  </div>
   <div class="sous" id="sous">Lieu de la météo du tableau de bord · <a href="./">Tableau de bord</a></div>
 
   <div class="recherche">
@@ -82,7 +88,7 @@ h2 .act{margin-left:auto;font:500 14px var(--mono);color:var(--givre);background
 
 <script>
 /* Venue de la page météo seule : le lien ramène à la météo, sans parler du tableau de bord */
-if (/[?&]retour=meteo\b/.test(location.search)) document.getElementById("sous").innerHTML = '<a href="./?vue=meteo">← Retour à la météo</a>';
+if (/[?&]retour=meteo\b/.test(location.search)) { document.getElementById("sous").innerHTML = '<a href="./?vue=meteo">← Retour à la météo</a>'; var r = document.getElementById("retour"); r.href = "./?vue=meteo"; r.textContent = "← Météo"; }
 var CLE = "maison17-meteo";
 var DEPUIS_METEO = /[?&]retour=meteo\b/.test(location.search);   // page météo partagée : la maison n'a rien de spécial
 var MAISON = { nom: "Sainte-Foy-lès-Lyon", code: "69", lat: 45.73, lon: 4.80 };
