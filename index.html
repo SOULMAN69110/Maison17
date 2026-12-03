@@ -205,6 +205,24 @@ body{background:var(--nuit);color:var(--craie);font-family:var(--display);overfl
   .tendance .axe{margin-top:calc(var(--u)*0.4)}
   .jour{line-height:1.12}
 }
+/* Courbe d'une pièce : fenêtre ouverte en touchant le chiffre d'une tuile (24 h, 7 jours, 30 jours) */
+.piece .temp{cursor:pointer;align-self:flex-start;border-radius:calc(var(--u)*0.5)}
+.courbe{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(8,11,14,.78);
+  padding:max(calc(var(--u)*2),env(safe-area-inset-top,0px)) max(calc(var(--u)*2),env(safe-area-inset-right,0px)) max(calc(var(--u)*2),env(safe-area-inset-bottom,0px)) max(calc(var(--u)*2),env(safe-area-inset-left,0px))}
+.courbe.ouverte{display:flex}
+.courbe .boite{width:100%;max-width:calc(var(--u)*92);height:100%;max-height:calc(var(--u)*50);background:var(--ardoise);border:1px solid var(--trait);border-radius:calc(var(--u)*1.2);
+  padding:calc(var(--u)*1.6) calc(var(--u)*2);display:flex;flex-direction:column;gap:calc(var(--u)*0.9);min-height:0}
+.courbe .haut{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*1);flex-wrap:wrap}
+.courbe h3{margin:0;font-size:calc(var(--u)*2.2);font-weight:600}
+.courbe .choix{display:flex;align-items:center;gap:calc(var(--u)*0.5);flex-wrap:wrap}
+.courbe button{font:500 calc(var(--u)*1.05) var(--mono);color:var(--craie);background:var(--nuit);border:1px solid var(--trait);border-radius:99px;padding:calc(var(--u)*0.45) calc(var(--u)*1.1);cursor:pointer}
+.courbe button[aria-pressed="true"]{background:var(--givre);border-color:var(--givre);color:var(--nuit)}
+.courbe button:disabled{opacity:.3;cursor:default}
+.courbe .fermer{font-size:calc(var(--u)*1.3);padding:calc(var(--u)*0.3) calc(var(--u)*0.9);margin-left:calc(var(--u)*0.6)}
+.courbe .ligne2{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*1);flex-wrap:wrap;font-family:var(--mono);font-size:calc(var(--u)*1);color:var(--brume);font-variant-numeric:tabular-nums}
+.courbe .ligne2 b{color:var(--craie);font-weight:500}
+.courbe .toile{position:relative;flex:1;min-height:0}
+@media (max-width:800px) and (orientation:portrait){.courbe .boite{max-height:80vh;padding:14px}.courbe h3{font-size:5vw}.courbe button{font-size:3.4vw;padding:1.5vw 3vw}.courbe .ligne2{font-size:3vw}}
 @media (prefers-reduced-motion:reduce){.ecran,.volet{transition:none!important}}
 </style>
 <script>
@@ -269,6 +287,24 @@ if (/[?&]vue=meteo\b/.test(location.search)) (function(){
     </div>
   </section>
 </main>
+<div class="courbe" id="courbe" role="dialog" aria-modal="true" aria-labelledby="c-titre">
+  <div class="boite">
+    <div class="haut">
+      <h3 id="c-titre"></h3>
+      <div class="choix">
+        <button type="button" data-j="1" aria-pressed="true">24 h</button>
+        <button type="button" data-j="7" aria-pressed="false">7 jours</button>
+        <button type="button" data-j="30" aria-pressed="false">30 jours</button>
+        <button type="button" class="fermer" id="c-fermer" aria-label="Fermer">✕</button>
+      </div>
+    </div>
+    <div class="ligne2">
+      <span><button type="button" id="c-prec" aria-label="Période précédente">◀</button> <span id="c-lib"></span> <button type="button" id="c-suiv" aria-label="Période suivante">▶</button></span>
+      <span id="c-info"></span>
+    </div>
+    <div class="toile"><canvas id="c-toile"></canvas></div>
+  </div>
+</div>
 
 <script>
 /* Vue « météo seule » (meteo.html renvoie ici avec ?vue=meteo) : ni capteurs, ni volet, ni liens vers les autres pages */
@@ -368,7 +404,7 @@ function construire(){
     html += '<article class="piece' + (c.principale ? " principale" : "") + '" id="p-' + (c.cle || c.id) + '">' +
       '<h2>' + (c.emo ? '<i class="emo">' + c.emo + '</i>' : '') + c.nom + '</h2>' +
       (c.dehors ? '<div class="ciel-tuile" id="ciel-tuile" aria-hidden="true"></div>' : '') +
-      '<div class="temp">--<small>°C</small></div>' +
+      '<div class="temp" role="button" tabindex="0" data-cle="' + (c.cle || c.id) + '" aria-label="Courbe de température · ' + c.nom + '">--<small>°C</small></div>' +
       '<div class="bas"><span class="pastille p-gris">En attente</span><span class="humid"></span>' +
       (c.radiateur ? '<span class="chauffe" id="chauffe-' + c.radiateur + '"></span>' : '') + '</div>' +
       '<div class="pied"><span class="maj"></span><span class="pile" hidden>Pile faible</span></div>' +
@@ -797,6 +833,7 @@ var minuteurVolet = null, decompte = null, finVolet = 0;
 function texteBouton(){
   var reste = Math.max(0, Math.ceil((finVolet - Date.now()) / 1000));
   el("bascule").textContent = "🔽 Fermer le volet · " + Math.floor(reste / 60) + ":" + ("0" + reste % 60).slice(-2);
+  if (reste <= 0 && courbeOuverte()) { finVolet = Date.now() + 60 * 1000; return; }   // pas de fermeture pendant qu'on regarde une courbe
   if (reste <= 0) volet(false);
 }
 function volet(ouvrir){
@@ -817,7 +854,141 @@ function voletOuvert(){ return el("zone").classList.contains("ouvert"); }
 el("bascule").addEventListener("click", function(){ volet(!voletOuvert()); });
 el("volet").addEventListener("click", function(){ if (!VUE_METEO) volet(true); });
 el("volet").addEventListener("keydown", function(e){ if (VUE_METEO) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); volet(true); } });
-el("pieces").addEventListener("click", function(){ volet(false); });
+el("pieces").addEventListener("click", function(e){
+  var t = chiffreTouche(e.target);
+  if (t) { ouvrirCourbe(t.getAttribute("data-cle")); return; }   // le chiffre d'une tuile : sa courbe
+  volet(false);
+});
+el("pieces").addEventListener("keydown", function(e){
+  var t = chiffreTouche(e.target);
+  if (t && (e.key === "Enter" || e.key === " " || e.keyCode === 13)) { e.preventDefault(); ouvrirCourbe(t.getAttribute("data-cle")); }
+});
+function chiffreTouche(n){
+  for (; n && n !== document; n = n.parentNode) if (n.getAttribute && n.getAttribute("data-cle") !== null && /\btemp\b/.test(n.className)) return n;
+  return null;
+}
+
+/* ===== Courbe de température d'une pièce (historique chiffré de la branche donnees, lu comme la page Courbes) =====
+   Période glissante : 24 h, 7 jours ou 30 jours jusqu'à maintenant, ◀ ▶ pour remonter le temps. */
+var COURBE = { cle: null, jours: 1, recul: 0, graphique: null, lignes: null, lu: 0, retourFocus: null };
+function chargerChart(){
+  if (window.Chart) return Promise.resolve();
+  return new Promise(function(ok, ko){
+    var s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js";
+    s.onload = function(){ ok(); }; s.onerror = function(){ ko(new Error("bibliothèque des graphiques injoignable")); };
+    document.head.appendChild(s);
+  });
+}
+function lireCsv(texte){
+  var l = texte.trim().split(/\r?\n/), entete = l.shift().split(","), out = [];
+  l.forEach(function(x){ var v = x.split(","), o = {}; entete.forEach(function(k, i){ o[k] = v[i]; }); out.push(o); });
+  return out;
+}
+/* Historique relu au plus toutes les 10 min (une nouvelle mesure arrive toutes les 10 min) */
+function chargerHistorique(){
+  if (COURBE.lignes && Date.now() - COURBE.lu < 10 * 60 * 1000) return Promise.resolve(COURBE.lignes);
+  return fetch("historique/index.json?t=" + Date.now(), { cache: "no-store" }).then(lireJson).then(function(liste){
+    liste = liste.filter(function(nom){ return nom.indexOf("mesures-") === 0; });
+    return Promise.all(liste.map(function(nom){
+      return fetch("historique/" + nom + "?t=" + Date.now(), { cache: "no-store" }).then(function(r){ return r.text(); }).then(lireCsv);
+    }));
+  }).then(function(morceaux){
+    COURBE.lignes = [].concat.apply([], morceaux); COURBE.lu = Date.now();
+    return COURBE.lignes;
+  });
+}
+function capteurDe(cle){ return CAPTEURS.filter(function(c){ return (c.cle || c.id) === cle; })[0]; }
+function ouvrirCourbe(cle){
+  var c = capteurDe(cle);
+  if (!c) return;
+  COURBE.cle = cle; COURBE.recul = 0; COURBE.retourFocus = document.activeElement;
+  el("c-titre").innerHTML = (c.emo ? '<i class="emo">' + c.emo + '</i> ' : '') + c.nom;
+  el("courbe").classList.add("ouverte");
+  var actif = document.querySelector('#courbe [data-j="' + COURBE.jours + '"]');
+  if (actif) try { actif.focus(); } catch (x) {}
+  dessinerCourbe();
+}
+function fermerCourbe(){
+  el("courbe").classList.remove("ouverte");
+  COURBE.cle = null;
+  if (COURBE.retourFocus && COURBE.retourFocus.focus) try { COURBE.retourFocus.focus(); } catch (x) {}
+}
+function courbeOuverte(){ return el("courbe").classList.contains("ouverte"); }
+function dessinerCourbe(){
+  var c = capteurDe(COURBE.cle), j = COURBE.jours;
+  if (!c) return;
+  var fin = Date.now() / 1000 - COURBE.recul * j * 86400, debut = fin - j * 86400;
+  var d1 = new Date(debut * 1000), d2 = new Date(fin * 1000);
+  el("c-lib").textContent = COURBE.recul === 0 ? (j === 1 ? "Dernières 24 h" : j + " derniers jours")
+    : (j === 1 ? d1.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " → " + d2.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+               : "Du " + d1.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " au " + d2.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }));
+  el("c-suiv").disabled = COURBE.recul === 0;
+  el("c-prec").disabled = debut < new Date(2026, 10, 3).getTime() / 1000;   // historique enregistré depuis le 3/11/2026
+  document.querySelectorAll("#courbe [data-j]").forEach(function(b){ b.setAttribute("aria-pressed", +b.getAttribute("data-j") === j ? "true" : "false"); });
+  el("c-info").textContent = "Chargement…";
+  Promise.all([chargerChart(), chargerHistorique()]).then(function(r){
+    if (!courbeOuverte() || capteurDe(COURBE.cle) !== c) return;
+    var champ = c.dehors ? "temp_ext" : "temp";
+    var pas = j <= 1 ? 0 : j <= 7 ? 3600 : 3 * 3600, seaux = {}, pts = [], mi = Infinity, ma = -Infinity, som = 0, n = 0;
+    r[1].forEach(function(l){
+      if (l.capteur !== c.id) return;
+      var ts = +l.horodatage, v = parseFloat(l[champ]);
+      if (ts < debut || ts > fin || isNaN(v)) return;
+      if (v < mi) mi = v; if (v > ma) ma = v; som += v; n++;
+      if (!pas) pts.push({ x: ts * 1000, y: v });
+      else { var k = Math.floor(ts / pas) * pas; (seaux[k] = seaux[k] || []).push(v); }
+    });
+    if (pas) Object.keys(seaux).forEach(function(k){ var s = seaux[k]; pts.push({ x: (+k + pas / 2) * 1000, y: s.reduce(function(a, b){ return a + b; }, 0) / s.length }); });
+    pts.sort(function(a, b){ return a.x - b.x; });
+    el("c-info").innerHTML = n ? "min <b>" + fmt(mi) + "°</b> · moy. <b>" + fmt(som / n) + "°</b> · max <b>" + fmt(ma) + "°</b>" : "Pas de mesure sur cette période";
+    var css = getComputedStyle(document.documentElement), BRUME = css.getPropertyValue("--brume").trim(), TRAIT = css.getPropertyValue("--trait").trim();
+    var coul = c.dehors ? css.getPropertyValue("--givre").trim() : "#f0c36a";
+    function etiq(ms){ var d = new Date(ms); return j <= 1 ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : (j <= 7 ? d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })); }
+    /* Graduations à heures rondes (heure locale) : toutes les 3 h, chaque jour à minuit, ou chaque lundi */
+    function graduer(ax){
+      var t = [], d = new Date(debut * 1000);
+      d.setMinutes(0, 0, 0);
+      if (j <= 1) { d.setHours(d.getHours() + 1); while (d.getHours() % 3) d.setHours(d.getHours() + 1); }
+      else { d.setHours(24); if (j > 7) while (d.getDay() !== 1) d.setDate(d.getDate() + 1); }
+      for (; d.getTime() < fin * 1000; ) {
+        t.push({ value: d.getTime() });
+        if (j <= 1) d.setHours(d.getHours() + 3); else d.setDate(d.getDate() + (j > 7 ? 7 : 1));
+      }
+      ax.ticks = t;
+    }
+    var echelle = { ticks: { color: BRUME, font: { size: 13 }, callback: function(v){ return fmt(v).replace(",0", "") + "°"; } }, grid: { color: TRAIT } };
+    if (COURBE.graphique) COURBE.graphique.destroy();
+    COURBE.graphique = new Chart(el("c-toile"), {
+      type: "line",
+      data: { datasets: [{ label: c.nom, data: pts, borderColor: coul, backgroundColor: coul + "22", fill: true, borderWidth: 3, tension: 0.3, pointRadius: 0, pointHoverRadius: 5 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
+        interaction: { mode: "nearest", axis: "x", intersect: false },
+        scales: {
+          x: { type: "linear", min: debut * 1000, max: fin * 1000, ticks: { color: BRUME, font: { size: 13 }, autoSkip: false, callback: etiq }, grid: { color: TRAIT }, afterBuildTicks: graduer },
+          y: echelle
+        },
+        plugins: { legend: { display: false }, tooltip: { callbacks: {
+          title: function(it){ return new Date(it[0].parsed.x).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); },
+          label: function(it){ return " " + fmt(it.parsed.y) + " °C" + (pas ? " (moyenne " + (pas === 3600 ? "sur 1 h" : "sur 3 h") + ")" : ""); }
+        } } }
+      }
+    });
+  }).catch(function(e){ el("c-info").textContent = "Courbe indisponible (" + e.message + ")"; });
+}
+document.querySelectorAll("#courbe [data-j]").forEach(function(b){
+  b.addEventListener("click", function(){ COURBE.jours = +b.getAttribute("data-j"); COURBE.recul = 0; dessinerCourbe(); });
+});
+el("c-prec").addEventListener("click", function(){ COURBE.recul++; dessinerCourbe(); });
+el("c-suiv").addEventListener("click", function(){ if (COURBE.recul > 0) { COURBE.recul--; dessinerCourbe(); } });
+el("c-fermer").addEventListener("click", fermerCourbe);
+el("courbe").addEventListener("click", function(e){ if (e.target === el("courbe")) fermerCourbe(); });   // toucher à côté ferme
+/* Retour de la télécommande (10009) ou Échap : ferme la courbe */
+document.addEventListener("keydown", function(e){
+  if (!courbeOuverte()) return;
+  if (e.keyCode === 10009 || e.keyCode === 27 || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerCourbe(); }
+}, true);
 /* Retour sur l'onglet après une mise en veille : le minuteur peut avoir été suspendu, on le vérifie tout de suite */
 document.addEventListener("visibilitychange", function(){ if (!document.hidden && voletOuvert()) texteBouton(); });
 
