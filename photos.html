@@ -77,10 +77,12 @@ h1 i{font-style:normal}
 #diapo{display:none;position:fixed;top:0;left:0;width:100%;height:100%;z-index:50;background:#000;overflow:hidden}
 #diapo.ouvert{display:block}
 html.en-veille body>*:not(#diapo){visibility:hidden}
+/* Diaporama ouvert : plus de défilement de la page dessous (sa barre de défilement restait visible à droite sur la télé) */
+html.diapo-ouvert,html.diapo-ouvert body{overflow:hidden}
 #diapo .vue{position:absolute;top:0;left:0;width:100%;height:100%;background-repeat:no-repeat;background-position:center;background-size:contain;opacity:0}
 /* Transitions (classe t-… sur #diapo). « prep » : position de départ, posée sans animation */
 /* Télé : chaque photo sur son propre calque graphique, pour un fondu sans à-coups */
-html.tele #diapo .vue{-webkit-transform:translateZ(0);transform:translateZ(0);-webkit-backface-visibility:hidden;backface-visibility:hidden}
+html.tele #diapo .vue{will-change:transform,opacity;-webkit-backface-visibility:hidden;backface-visibility:hidden}
 #diapo .vue.prep{-webkit-transition:none!important;transition:none!important}
 #diapo.t-fondu .vue{-webkit-transition:opacity 1.2s ease;transition:opacity 1.2s ease}
 #diapo.t-fondu .vue.visible{opacity:1}
@@ -691,6 +693,7 @@ function ouvrirAlbum(a, hasard){
   preparerOrdre();
   vues[0].className = vues[1].className = "vue prep";
   vues[0].style.backgroundImage = vues[1].style.backgroundImage = "none";
+  if (document.documentElement.className.indexOf("diapo-ouvert") < 0) document.documentElement.className += " diapo-ouvert";
   reveiller();
   $("b-pause").focus();
   montrer();
@@ -702,6 +705,7 @@ function fermer(){
   clearTimeout(minuteur); clearTimeout(calme);
   grilleOuverte = false; $("grille").className = ""; $("vignettes").innerHTML = "";
   diapo.className = "";
+  document.documentElement.className = document.documentElement.className.replace(/ ?diapo-ouvert/g, "");
   var s = document.exitFullscreen || document.webkitExitFullscreen;
   try { if (s && (document.fullscreenElement || document.webkitFullscreenElement)) s.call(document); } catch (x) {}
   var b = album && album.tous ? $("b-tous") : document.querySelector('.album[data-i="' + ALBUMS.indexOf(album) + '"]');
