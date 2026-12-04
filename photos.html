@@ -92,8 +92,10 @@ html.tele #diapo .vue{will-change:transform,opacity;-webkit-backface-visibility:
 #diapo.t-glisse .vue.visible{-webkit-transform:translateX(0);transform:translateX(0)}
 #diapo.t-glisse .vue.sortie{-webkit-transform:translateX(-100%);transform:translateX(-100%)}
 #diapo.t-zoom .vue{-webkit-transition:opacity 1.5s ease;transition:opacity 1.5s ease}
-#diapo.t-zoom .vue.visible{opacity:1;-webkit-animation:zoom 10s linear forwards;animation:zoom 10s linear forwards}
-#diapo.t-zoom .vue.sortie{-webkit-transform:scale(1.12);transform:scale(1.12)}
+/* La photo qui sort garde la même animation : son zoom continue pendant le fondu
+   (avant, il s'arrêtait et la photo sautait d'un coup à ×1,12 : à-coup à chaque changement) */
+#diapo.t-zoom .vue.visible{opacity:1}
+#diapo.t-zoom .vue.visible,#diapo.t-zoom .vue.sortie{-webkit-animation:zoom 10s linear forwards;animation:zoom 10s linear forwards}
 @-webkit-keyframes zoom{from{-webkit-transform:scale(1)}to{-webkit-transform:scale(1.12)}}
 @keyframes zoom{from{transform:scale(1)}to{transform:scale(1.12)}}
 #diapo.t-aucune .vue.visible{opacity:1}
