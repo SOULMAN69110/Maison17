@@ -34,6 +34,11 @@ body{background:var(--nuit);color:var(--craie);font-family:var(--display);overfl
    Ignoré par les télés dont le navigateur ne connaît pas max() : la marge ci-dessus reste. */
 @supports (padding:max(1px,2px)){.ecran{padding-left:max(calc(var(--u)*3.4),env(safe-area-inset-left,0px));padding-right:max(calc(var(--u)*3.4),env(safe-area-inset-right,0px));padding-bottom:max(calc(var(--u)*2.6),env(safe-area-inset-bottom,0px))}}
 .gauche{display:flex;flex-direction:column;justify-content:space-between;gap:calc(var(--u)*0.7);min-width:0}
+/* La rangée reste à la hauteur de l'écran (sinon une colonne de gauche trop haute étire aussi les tuiles de droite et le bas est coupé),
+   et la colonne de gauche a sa propre unité, un peu plus petite, pour tenir en entier (4/12/2026 : coupée sur l'écran du PC). */
+.ecran{grid-template-rows:minmax(0,1fr)}
+.gauche{min-height:0;overflow:hidden}
+@supports (width:min(1vw,1vh)){.gauche{--u:min(.89vw,1.58vh)}}
 .heure{font-size:calc(var(--u)*4.7);font-weight:600;line-height:.9;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 /* Raccourcis vers les autres pages, à droite de l'heure (liste RACCOURCIS en tête du script) */
 .entete{display:flex;flex-direction:column}
