@@ -10,8 +10,8 @@
   "background_color": "#0f1418",
   "theme_color": "#0f1418",
   "icons": [
-    { "src": "maison-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "maison-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "maison-512-masque.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "energie-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "energie-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "energie-512-masque.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
