@@ -231,19 +231,22 @@ body{background:var(--nuit);color:var(--craie);font-family:var(--display);overfl
 @media (prefers-reduced-motion:reduce){.ecran,.volet{transition:none!important}}
 </style>
 <script>
-/* Vue « météo seule » installable comme une appli (iPhone : Partager → Sur l'écran d'accueil ; Android : Installer l'application).
-   Pas d'adresse de départ dans le manifeste : l'appli démarre sur l'adresse ouverte, donc avec ?lieu=… si le lien en a un. */
-if (/[?&]vue=meteo\b/.test(location.search)) (function(){
+/* Installation comme une appli :
+   - vue « météo seule » : appli Météo (iPhone : Partager → Sur l'écran d'accueil ; Android : Installer l'application).
+     Pas d'adresse de départ dans le manifeste : l'appli démarre sur l'adresse ouverte, donc avec ?lieu=… si le lien en a un.
+   - sinon : appli Maison17, tableau de bord complet (iPad, iPhone : Partager → Sur l'écran d'accueil ; PC : Chrome ou Edge → Installer). */
+(function(){
+  var m = /[?&]vue=meteo\b/.test(location.search);
   function lien(rel, href, extra){ var l = document.createElement("link"); l.rel = rel; l.href = href; if (extra) l.sizes = extra; document.head.appendChild(l); }
-  function meta(nom, val){ var m = document.createElement("meta"); m.name = nom; m.content = val; document.head.appendChild(m); }
-  lien("manifest", "app/meteo.webmanifest");
-  lien("apple-touch-icon", "app/meteo-180.png", "180x180");
-  lien("icon", "app/meteo-192.png", "192x192");
+  function meta(nom, val){ var e = document.createElement("meta"); e.name = nom; e.content = val; document.head.appendChild(e); }
+  lien("manifest", m ? "app/meteo.webmanifest" : "app/maison.webmanifest");
+  lien("apple-touch-icon", m ? "app/meteo-180.png" : "app/maison-180.png", "180x180");
+  lien("icon", m ? "app/meteo-192.png" : "app/maison-32.png", m ? "192x192" : "32x32");
   meta("theme-color", "#0f1418");
   meta("apple-mobile-web-app-capable", "yes");
   meta("mobile-web-app-capable", "yes");
   meta("apple-mobile-web-app-status-bar-style", "black");
-  meta("apple-mobile-web-app-title", "Météo");
+  meta("apple-mobile-web-app-title", m ? "Météo" : "Maison17");
 })();
 </script>
 <script src="verrou.js"></script>

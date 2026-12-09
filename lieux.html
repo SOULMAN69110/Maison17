@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lieux météo</title>
 <link rel="stylesheet" href="polices/polices.css">
+<script>
+/* Installation : appli Météo si la page est ouverte depuis la météo partagée, sinon appli Maison17 (iPad, iPhone, PC). */
+(function(){
+  var m = /[?&]retour=meteo\b/.test(location.search);
+  function lien(rel, href, taille){ var l = document.createElement("link"); l.rel = rel; l.href = href; if (taille) l.sizes = taille; document.head.appendChild(l); }
+  function meta(nom, val){ var e = document.createElement("meta"); e.name = nom; e.content = val; document.head.appendChild(e); }
+  lien("manifest", m ? "app/meteo.webmanifest" : "app/maison.webmanifest");
+  lien("icon", m ? "app/meteo-192.png" : "app/maison-32.png", m ? "192x192" : "32x32");
+  lien("apple-touch-icon", m ? "app/meteo-180.png" : "app/maison-180.png", "180x180");
+  meta("theme-color", "#0f1418");
+  meta("apple-mobile-web-app-capable", "yes");
+  meta("mobile-web-app-capable", "yes");
+  meta("apple-mobile-web-app-title", m ? "Météo" : "Maison17");
+})();
+</script>
 <style>
 /* Même identité que le tableau de bord. Recherche, historique, lieu de l'écran d'accueil et favoris (comme l'appli Météo-France). */
 :root{
