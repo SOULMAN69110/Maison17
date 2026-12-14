@@ -135,6 +135,7 @@ jobs:
           VERSION_SITE=$(cat site/*.html site/*.js | sha256sum | cut -c1-12)
           sed -i "s|<meta charset=\"utf-8\">|<meta charset=\"utf-8\">\n<meta name=\"m17-version\" content=\"$VERSION_SITE\">|" site/*.html
           echo "$VERSION_SITE" > site/version.txt
+          TZ=Europe/Paris date '+%d/%m/%Y %H:%M:%S' > site/publie.txt
           echo "Version du site : $VERSION_SITE"
           # Garde-fou : aucun fichier de données en clair ne part sur le site
           for f in site/data.json site/solaire.json site/chauffage.json site/historique/* site/photos/albums.json; do
@@ -164,3 +165,14 @@ jobs:
       - id: deploiement3
         if: steps.deploiement.outcome == 'failure' && steps.deploiement2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+      # Contrôle : le site en ligne sert-il bien les mesures qu'on vient d'envoyer ? (empreintes seulement, rien en clair)
+      - name: Vérifier le site en ligne
+        continue-on-error: true
+        run: |
+          sleep 30
+          echo "Envoyé      : $(sha256sum site/data.json | cut -c1-16)  publié $(cat site/publie.txt)"
+          URL="https://soulman69110.github.io/Maison17"
+          curl -sS -m 20 -D entetes.txt "$URL/data.json?t=$(date +%s%N)" -o en-ligne.json || true
+          echo "En ligne    : $(sha256sum en-ligne.json | cut -c1-16)  publié $(curl -sS -m 20 "$URL/publie.txt?t=$(date +%s%N)")"
+          grep -iE "^(age|last-modified|x-cache|x-served-by|via|cache-control|etag):" entetes.txt || true
