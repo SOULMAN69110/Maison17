@@ -6,7 +6,7 @@ MOBILE_ALERTS, sous la forme « salon=077B…,bureau=1224… ». Le fichier prod
 ne contient que les noms (salon, bureau…), que les pages connaissent.
 Usage : python3 outils/mobile_alerts.py site/data.json
 Rien d'identifiant n'est écrit dans le journal de la tâche (public)."""
-import json, os, sys, urllib.parse, urllib.request
+import json, os, sys, time, urllib.parse, urllib.request
 
 API = "https://www.data199.com/api/pv1/device/lastmeasurement"
 
@@ -33,6 +33,14 @@ def main(sortie):
                     a["deviceid"] = nom
                     resultat["devices"].append(a)
             print("Mobile Alerts : %d capteur(s) lu(s)" % len(resultat["devices"]))
+            # Âge de la dernière mesure de chaque pièce (noms seulement), pour repérer un capteur ou une passerelle muets
+            maintenant = time.time()
+            for a in resultat["devices"]:
+                m = a.get("measurement") or {}
+                ts, c = m.get("ts"), m.get("c")
+                age = "%d min" % ((maintenant - ts) // 60) if isinstance(ts, (int, float)) else "?"
+                recu = "%d min" % ((maintenant - c) // 60) if isinstance(c, (int, float)) else "?"
+                print("  %-16s mesure il y a %s · reçue il y a %s" % (a["deviceid"], age, recu))
         except Exception as e:
             print("Mobile Alerts : échec (%s)" % type(e).__name__)
     json.dump(resultat, open(sortie, "w", encoding="utf-8"), separators=(",", ":"))
