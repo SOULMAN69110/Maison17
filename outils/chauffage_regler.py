@@ -4,7 +4,7 @@ Lancé par la tâche « Régler le chauffage » (.github/workflows/chauffage-reg
 déclenchée depuis la page chauffage.html. Les identifiants viennent des secrets HSL_EMAIL et
 HSL_MOT_DE_PASSE. Un champ vide veut dire « ne pas changer ».
 
-Variables : PIECE (numéro de la pièce, 7 = SdB filles), MODE (Arrêt, Hors-gel, Manuel, Programme
+Variables : PIECE (numéro de la pièce, 7 = SdB filles, 3 = SdB parents), MODE (Arrêt, Hors-gel, Manuel, Programme
 ou vide), MANUELLE, CONFORT, ECO (en °C, pas de 0,5), PLAGES (JSON, programmation avancée :
 [{"plage": 1, "debut": "05:30", "fin": "08:00", "jours": [0, 1, 2, 3, 4]}, …], jours 0 = lundi ;
 heures par pas de 10 min ; aucun jour = plage inactive), SEULEMENT_SI_MODE (facultatif, utilisé par

@@ -4,14 +4,14 @@ run-name: Minuterie ${{ inputs.minutes }} min · pièce ${{ inputs.piece }}
 # Lancée depuis la page chauffage.html (carte « Minuterie »), ou à la main (onglet Actions → Run workflow).
 # Passe le radiateur en mode Manuel (avec la consigne donnée), attend la durée choisie, puis le met
 # en mode Programme — seulement s'il est encore en Manuel (si on l'a réglé autrement entre-temps, on n'y touche pas).
-# Une nouvelle minuterie remplace la précédente ; « Annuler » sur la page arrête la tâche en cours
+# Une nouvelle minuterie remplace la précédente de la même pièce (une par pièce) ; « Annuler » sur la page arrête la tâche en cours
 # puis remet le radiateur en mode Programme (par la tâche « Régler le chauffage »). Durée maximale : 345 min (une tâche GitHub dure 6 h au plus).
 
 on:
   workflow_dispatch:
     inputs:
       piece:
-        description: "Numéro de la pièce (7 = SdB filles)"
+        description: "Numéro de la pièce (7 = SdB filles, 3 = SdB parents)"
         default: "7"
       manuelle:
         description: "Consigne manuelle (°C, 13,5 à 30, pas de 0,5 ; vide = inchangée)"
@@ -25,7 +25,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: chauffage-minuterie
+  group: chauffage-minuterie-${{ inputs.piece }}
   cancel-in-progress: true
 
 jobs:

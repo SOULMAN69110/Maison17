@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       piece:
-        description: "Numéro de la pièce (7 = SdB filles)"
+        description: "Numéro de la pièce (7 = SdB filles, 3 = SdB parents)"
         default: "7"
       mode:
         description: "Mode"
