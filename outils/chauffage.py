@@ -45,6 +45,9 @@ async def lire(email, mot_de_passe):
             raise RuntimeError("aucune maison sur ce compte")
         home_id = maisons[0].home_id
         maison = await client.get_home(home_id)
+        # Journal (public) : nombres et numéros seulement, pour repérer un radiateur rangé ailleurs
+        print("Chauffage : " + str(len(maisons)) + " maison(s) sur le compte, pièces n° "
+              + ", ".join(str(r.number) for r in maison.rooms) + " dans la première")
 
         # Diagnostic pour avoir des températures récentes (sinon on garde le dernier connu)
         diagnostic = "non demandé"
