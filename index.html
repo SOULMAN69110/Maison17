@@ -495,7 +495,7 @@ function chauffage(){
       if (!j.disponible || vieux) { z.innerHTML = ""; return; }
       var txt = '<i class="emo">🔥</i>' + p.mode;
       if ((p.mode_code === 3 || p.mode_code === 4) && typeof p.consigne_actuelle === "number")
-        txt += ' <span>· consigne</span> ' + Math.round(p.consigne_actuelle) + '°';
+        txt += ' <span>· vise</span> ' + Math.round(p.consigne_actuelle) + '°';
       z.innerHTML = txt;
     });
   }).catch(function(){});

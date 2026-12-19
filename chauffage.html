@@ -38,7 +38,10 @@ h2{margin:4px 0 12px;font-size:24px}
 .ligne>*+*{margin-left:18px}
 .grand{font-size:52px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .grand small{font-size:.3em;font-weight:400;color:var(--brume)}
-.mode{font-size:20px}
+.mode{font-size:20px;margin-top:10px}
+.mesure{display:flex;flex-direction:column}
+.mesure .lib{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--brume);margin-bottom:4px}
+.grand.vise{color:var(--soleil)}
 .mode b{color:var(--soleil)}
 .details{display:flex;flex-wrap:wrap;margin:14px -6px 0}
 .details div{background:var(--nuit);border-radius:10px;padding:8px 12px;margin:6px;min-width:110px}
@@ -193,6 +196,13 @@ var MODES = ["Arrêt", "Hors-gel", "Manuel", "Programme"];
 
 var JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 function el(id){ return document.getElementById(id); }
+/* Température visée : consigne en cours annoncée par le radiateur (Manuel ou Programme), sinon la consigne manuelle en Manuel ;
+   Hors-gel : la consigne annoncée si le radiateur en donne une ; Arrêt : rien */
+function vise(p){
+  if (p.mode_code === 3 || p.mode_code === 4) return typeof p.consigne_actuelle === "number" ? p.consigne_actuelle : p.mode_code === 3 && typeof p.consigne_manuelle === "number" ? p.consigne_manuelle : null;
+  if (p.mode_code === 2 && typeof p.consigne_actuelle === "number") return p.consigne_actuelle;
+  return null;
+}
 function deg(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toString().replace(".", ",") + "°" : "—"; }
 function jeton(){ try { return localStorage.getItem(CLE_JETON) || ""; } catch (e) { return ""; } }
 function heure(iso){ return iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "—"; }
@@ -213,12 +223,14 @@ function afficher(j){
   el("pieces").innerHTML = liste.filter(function(x){ return x.numero === PIECE; }).map(function(p){
     return '<section class="carte"><div class="etiquette">Pièce ' + p.numero + ' · ' + p.nom + '</div>' +
       '<h2>🛁 ' + (NOMS[p.numero] || p.nom) + '</h2>' +
-      '<div class="ligne"><div class="grand">' + (typeof p.temperature === "number" ? deg(p.temperature).replace("°", "") + '<small>°C relevés par le radiateur</small>'
-        : '<small>Température en attente du prochain relevé</small>') + '</div>' +
-      '<div class="mode">Mode <b>' + p.mode + '</b>' + ((p.mode_code === 3 || p.mode_code === 4) ? ' · vise ' + deg(typeof p.consigne_actuelle === "number" ? p.consigne_actuelle : p.mode_code === 3 ? p.consigne_manuelle : null) : '') + '</div></div>' +
+      '<div class="ligne"><div class="mesure"><span class="lib">Mesuré dans la pièce</span>' +
+        (typeof p.temperature === "number" ? '<div class="grand">' + deg(p.temperature).replace("°", "") + '<small>°C</small></div>'
+          : '<div class="grand"><small>en attente du prochain relevé</small></div>') + '</div>' +
+      (vise(p) !== null ? '<div class="mesure"><span class="lib">Visé par le radiateur</span><div class="grand vise">' + deg(vise(p)).replace("°", "") + '<small>°C</small></div></div>' : '') +
+      '</div><div class="mode">Mode <b>' + p.mode + '</b>' + (vise(p) === null ? ' · ne chauffe pas' : '') + '</div>' +
       '<div class="details"><div><span>Confort</span><b>' + deg(p.consigne_confort) + '</b></div><div><span>Éco</span><b>' + deg(p.consigne_eco) + '</b></div>' +
       '<div><span>Manuelle</span><b>' + deg(p.consigne_manuelle) + '</b></div>' +
-      '<div><span>Fenêtre ouverte</span><b>' + (p.fenetre_ouverte_detection ? "détectée" : "non suivie") + '</b></div>' +
+      '<div><span>Détection fenêtre ouverte</span><b>' + (p.fenetre_ouverte_detection ? "activée" : "désactivée") + '</b></div>' +
       (j.vacances_retour ? '<div><span>Vacances</span><b>retour ' + new Date(j.vacances_retour).toLocaleDateString("fr-FR") + '</b></div>' : '') +
       '</div></section>';
   }).join("") || '<div class="carte etat">Aucun radiateur trouvé.</div>';
