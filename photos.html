@@ -287,7 +287,7 @@ html.tele #diapo .vue{will-change:transform,opacity;-webkit-backface-visibility:
     <p class="note">Sans action, les pages défilent toutes seules (les photos 3 fois plus longtemps), à la place de l'écran de veille. La moindre action arrête le défilement sur la page affichée ; il reprend après le délai sans manipulation. Sur cet appareil seulement, tout de suite.</p>
     <div class="ligne"><label for="r-nuit">Mode nuit sur cet appareil</label>
       <select id="r-nuit"><option value="non">Désactivé</option><option value="22-7">De 22 h à 7 h</option><option value="23-7">De 23 h à 7 h</option><option value="0-7">De 0 h à 7 h</option><option value="23-6">De 23 h à 6 h</option><option value="0-6">De 0 h à 6 h</option><option value="22-6">De 22 h à 6 h</option></select></div>
-    <p class="note">🎵 Musique : bouton 🎵 du diaporama, lien d'une playlist Spotify gardé sur chaque appareil. Elle démarre et s'arrête avec le diaporama.</p>
+    <p class="note">🎵 Musique : bouton 🎵 du diaporama, lien d'une playlist Spotify gardé sur chaque appareil. Bouton allumé, elle démarre et s'arrête avec le diaporama ; éteint, pas de musique.</p>
     <p class="note">La nuit, à la place des photos : écran noir avec seulement l'heure et la température dehors, en gris très sombre. Sur cet appareil seulement, tout de suite.</p>
     <p class="note">Sur l'accueil, Courbes, Énergie, Bilans et Chauffage. La moindre action (télécommande, toucher, souris) ramène à la page. « Sur cet appareil » s'applique tout de suite, sans Enregistrer, et seulement à cet appareil : par exemple coupé sur l'iPhone, gardé sur la télé.</p>
     <div class="actions"><button id="b-annuler" type="button">Fermer</button><button class="principal" id="b-enregistrer" type="button">Enregistrer</button></div>
@@ -431,7 +431,7 @@ function charger(){
       if (d.maj) $("sous").textContent = "Albums Google Photos · " + ALBUMS.length + " album" + (ALBUMS.length > 1 ? "s" : "") + " · lus le " + jour(d.maj * 1000);
       if (VEILLE) { lancerVeille(); return; }
       afficherAlbums();
-      if (uriSpotify(lienMusique())) preparerMusique();   // lecteur prêt d'avance : la musique part dès l'ouverture
+      if (musiqueActive) preparerMusique();   // lecteur prêt d'avance : la musique part dès l'ouverture
     });
   });
 }
@@ -632,7 +632,7 @@ function classeDiapo(){
   if (R.legende === "oui") c += " avec-legende";
   var p = photoActuelle();
   if (lieuVisible && p) c += " avec-lieu";
-  if (musiqueVisible) c += " avec-musique";
+  if (musiqueActive) c += " avec-musique";
   return c;
 }
 function montrer(){
@@ -825,15 +825,21 @@ $("b-lieu").onclick = basculerLieu;
 /* ===== Musique (🎵) =====
    Lecteur officiel de Spotify (open.spotify.com/embed) pour une playlist, un album, un titre…, choisi sur
    chaque appareil (clé « maison17-musique », jamais envoyé ailleurs : le dépôt est public). Morceaux entiers si
-   le navigateur est connecté à Spotify, sinon extraits de 30 s (règle de Spotify). Le bouton montre ou cache
-   le lecteur (caché, il continue de jouer).
-   La musique suit le diaporama : elle part à son ouverture, s'arrête en pause et à la fermeture, reprend avec lui.
+   le navigateur est connecté à Spotify, sinon extraits de 30 s (règle de Spotify). Le bouton 🎵 est un
+   interrupteur, retenu sur l'appareil (« maison17-musique-active ») : éteint, aucune musique, et l'éteindre la coupe
+   aussitôt. Allumé, le lecteur se montre et se cache avec les boutons du diaporama.
+   Allumée, la musique suit le diaporama : elle part à son ouverture, s'arrête en pause et à la fermeture, reprend avec lui.
    Une action à la main dans le lecteur passe devant : musique coupée = elle ne repart pas avant le prochain diaporama ;
    musique lancée pendant une pause = elle continue. Fermer le diaporama l'arrête toujours. Jamais en écran de veille. */
-var CLE_MUSIQUE = "maison17-musique", musiqueVisible = false;
+var CLE_MUSIQUE = "maison17-musique", CLE_MUSIQUE_ACTIVE = "maison17-musique-active", musiqueActive = false;
 var spotifyApi = null, spotifyAttendu = false, lecteur = null, lecteurUri = "", lecteurPret = false;
 var musiqueJoue = false, musiqueDemandee = false, musiqueReprendre = false, musiqueDejaJouee = false, musiqueVerif = null;
 function lienMusique(){ try { return localStorage.getItem(CLE_MUSIQUE) || ""; } catch (e) { return ""; } }
+function marquerMusique(){
+  $("b-musique").className = musiqueActive ? "actif" : "";
+  $("b-musique").setAttribute("aria-pressed", musiqueActive ? "true" : "false");
+  $("b-musique").title = musiqueActive ? "Musique activée (appuyer pour couper)" : "Musique désactivée (appuyer pour activer)";
+}
 /* « https://open.spotify.com/intl-fr/playlist/ID?si=… » ou « spotify:playlist:ID » → « spotify:playlist:ID » */
 function uriSpotify(l){
   var m = String(l).match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(?:embed\/)?(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]+)/) ||
@@ -881,10 +887,10 @@ function etatMusique(d){
   musiqueJoue = !!d && d.isPaused === false;
   if (!musiqueJoue) return;
   musiqueDejaJouee = true; musiqueDemandee = false; clearTimeout(musiqueVerif);
-  if (!album) lecteur.pause();                     // départ tardif, diaporama déjà fermé
+  if (!album || !musiqueActive) lecteur.pause();   // départ tardif : diaporama fermé ou musique éteinte entre-temps
 }
 function lancerMusique(){
-  if (VEILLE || !uriSpotify(lienMusique())) return;
+  if (VEILLE || !musiqueActive || !uriSpotify(lienMusique())) return;
   musiqueDemandee = true;
   preparerMusique();
   if (!lecteur) return;                            // lancée dès que le lecteur est prêt
@@ -894,7 +900,7 @@ function lancerMusique(){
 /* Certains navigateurs (iPhone surtout) exigent un appui dans le lecteur : on le montre s'il n'a pas démarré */
 function guetterDepart(){
   clearTimeout(musiqueVerif);
-  musiqueVerif = setTimeout(function(){ if (musiqueDemandee && album && !musiqueJoue && !musiqueVisible) { basculerMusique(); reveiller(); } }, 5000);
+  musiqueVerif = setTimeout(function(){ if (musiqueDemandee && album && !musiqueJoue) reveiller(); }, 5000);
 }
 function arreterMusique(){
   musiqueReprendre = musiqueJoue || musiqueDemandee;   // coupée à la main avant : ne repartira pas avec le diaporama
@@ -903,14 +909,22 @@ function arreterMusique(){
 }
 function reprendreMusique(){ if (musiqueReprendre && !musiqueJoue) lancerMusique(); musiqueReprendre = false; }
 function basculerMusique(){
-  musiqueVisible = !musiqueVisible;
-  $("b-musique").className = musiqueVisible ? "actif" : "";
-  if (musiqueVisible) {
+  musiqueActive = !musiqueActive;
+  try { localStorage.setItem(CLE_MUSIQUE_ACTIVE, musiqueActive ? "oui" : "non"); } catch (e) {}
+  marquerMusique();
+  if (musiqueActive) {
     preparerMusique();
     if (diapo.className.indexOf("avec-musique") < 0) diapo.className += " avec-musique";
-    if (!lienMusique()) $("musique-lien").focus();
-  } else diapo.className = diapo.className.replace(/ ?avec-musique/g, "");
+    if (!uriSpotify(lienMusique())) $("musique-lien").focus();
+    else if (enPause) musiqueReprendre = true;      // partira avec la reprise du diaporama
+    else lancerMusique();
+  } else {
+    arreterMusique(); musiqueReprendre = false;
+    diapo.className = diapo.className.replace(/ ?avec-musique/g, "");
+  }
 }
+try { musiqueActive = localStorage.getItem(CLE_MUSIQUE_ACTIVE) === "oui" && !!uriSpotify(lienMusique()); } catch (e) {}
+marquerMusique();
 $("b-musique").onclick = basculerMusique;
 $("b-musique-ok").onclick = function(){
   var l = $("musique-lien").value.trim();
@@ -1085,7 +1099,7 @@ document.addEventListener("keydown", function(e){
   var k = e.keyCode;
   if (album && e.target && e.target.id === "musique-lien") {       // saisie du lien Spotify
     if (k === 13) { e.preventDefault(); $("b-musique-ok").click(); }
-    else if (k === 27 || k === 10009) { e.preventDefault(); basculerMusique(); $("b-musique").focus(); }
+    else if (k === 27 || k === 10009) { e.preventDefault(); if (!uriSpotify(lienMusique())) basculerMusique(); $("b-musique").focus(); }
     return;
   }
   if (!album) {
