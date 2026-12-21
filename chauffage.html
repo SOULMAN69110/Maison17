@@ -106,6 +106,27 @@ a{color:var(--givre)}
 .choix-piece{display:flex;flex-wrap:wrap;margin:0 -4px 12px}
 .choix-piece button{flex:1 1 140px;margin:4px;font-size:18px;padding:12px}
 .retour.ok{color:var(--ok)} .retour.erreur{color:var(--alerte)}
+.regler{display:none}
+/* Grand écran (PC) : les radiateurs côte à côte, puis réglages et minuterie à gauche, courbe, semaine et plages à droite.
+   En dessous de 1100 px (iPhone, même à l'horizontale), une seule colonne et les boutons de choix de la pièce. */
+@media (min-width:1100px){
+  main{max-width:1640px;padding:24px 32px 48px}
+  .choix-piece{display:none}
+  #pieces{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-gap:16px;margin-bottom:16px}
+  #pieces .carte{margin:0;border:2px solid transparent}
+  #pieces.plusieurs .carte{border-color:var(--trait);cursor:pointer}
+  #pieces.plusieurs .carte.choisie{border-color:var(--soleil);cursor:default}
+  #pieces .carte.autre{display:block}
+  .regler{display:block;margin-top:14px;padding:8px 14px;font-size:15px}
+  .regler:disabled{opacity:1;color:var(--soleil);border-color:transparent;background:none;padding-left:0}
+  .avec-jeton .colonnes{display:grid;grid-template-columns:minmax(360px,1fr) minmax(0,2fr);grid-gap:16px;align-items:start}
+  .modes button{flex:1 1 40%}
+  .col-suivi{display:flex;flex-direction:column}
+  #courbe-carte{order:-1}
+  .cadre-courbe{height:300px}
+  #plages{display:grid;grid-template-columns:1fr 1fr;grid-column-gap:28px}
+}
+@media (max-width:1099px){ #pieces .carte.autre{display:none} }
 </style>
 <script src="verrou.js"></script>
 <script src="veille.js"></script>
@@ -123,6 +144,7 @@ a{color:var(--givre)}
   <div class="choix-piece" id="choix-piece" hidden></div>
   <div id="pieces"><div class="carte etat">Lecture de l'état…</div></div>
 
+  <div class="colonnes"><div class="col-reglages">
   <section class="carte" id="reglages" hidden>
     <div class="etiquette">Réglages · <span id="regl-nom"></span></div>
     <div class="modes" id="modes"></div>
@@ -147,6 +169,7 @@ a{color:var(--givre)}
     </div>
   </section>
 
+  </div><div class="col-suivi">
   <section class="carte" id="programme" hidden>
     <div class="etiquette">Programmation de la semaine · <span id="prog-type"></span></div>
     <div class="semaine" id="semaine"></div>
@@ -180,6 +203,8 @@ a{color:var(--givre)}
     <div class="legende"><span style="color:var(--soleil)">━</span> radiateur · <span style="color:var(--brume)">┅</span> consigne · <span style="color:var(--givre)">━</span> capteur de la pièce</div>
     <div class="etat" id="courbe-etat"></div>
   </section>
+
+  </div></div>
 
   <p class="pied" id="pied" hidden><a href="#" id="oublier">Oublier le jeton sur cet appareil</a></p>
 </main>
@@ -220,8 +245,11 @@ function afficher(j){
     return '<button type="button" data-piece="' + x.numero + '" class="' + (x.numero === PIECE ? "choisi" : "") + '">🛁 ' + (NOMS[x.numero] || x.nom) + '</button>';
   }).join("");
   el("sous").textContent = (liste.length > 1 ? liste.length + " radiateurs Carrera" : "Radiateur Carrera") + " · état lu à " + heure(j.mesure || j.maj) + " · box vue à " + heure(j.box_derniere_connexion);
-  el("pieces").innerHTML = liste.filter(function(x){ return x.numero === PIECE; }).map(function(p){
-    return '<section class="carte"><div class="etiquette">Pièce ' + p.numero + ' · ' + p.nom + '</div>' +
+  /* Toutes les cartes sont dessinées ; sur petit écran, le style ne montre que celle de la pièce choisie */
+  el("pieces").className = liste.length > 1 ? "plusieurs" : "";
+  el("pieces").innerHTML = liste.map(function(p){
+    var ici = p.numero === PIECE;
+    return '<section class="carte ' + (ici ? "choisie" : "autre") + '" data-piece="' + p.numero + '"><div class="etiquette">Pièce ' + p.numero + ' · ' + p.nom + '</div>' +
       '<h2>🛁 ' + (NOMS[p.numero] || p.nom) + '</h2>' +
       '<div class="ligne"><div class="mesure"><span class="lib">Mesuré dans la pièce</span>' +
         (typeof p.temperature === "number" ? '<div class="grand">' + deg(p.temperature).replace("°", "") + '<small>°C</small></div>'
@@ -232,7 +260,7 @@ function afficher(j){
       '<div><span>Manuelle</span><b>' + deg(p.consigne_manuelle) + '</b></div>' +
       '<div><span>Détection fenêtre ouverte</span><b>' + (p.fenetre_ouverte_detection ? "activée" : "désactivée") + '</b></div>' +
       (j.vacances_retour ? '<div><span>Vacances</span><b>retour ' + new Date(j.vacances_retour).toLocaleDateString("fr-FR") + '</b></div>' : '') +
-      '</div></section>';
+      '</div>' + (liste.length > 1 ? '<button type="button" class="regler"' + (ici ? ' disabled>▼ Affiché ci-dessous' : '>Afficher ce radiateur') + '</button>' : '') + '</section>';
   }).join("") || '<div class="carte etat">Aucun radiateur trouvé.</div>';
   minPubliee = (j.minuteries || (j.minuterie ? [j.minuterie] : [])).filter(function(x){ return (x.piece || 7) === PIECE; })[0] || null;
   ligneMinuterie();
@@ -243,15 +271,17 @@ function afficher(j){
   if (p && p.plages) { semaine(p); if (!plagesEnvoyees) editeurPlages(p); }
 }
 /* Changer de pièce : tout ce qui suit (réglages, minuterie, programmation, courbe) passe sur celle-ci */
-el("choix-piece").addEventListener("click", function(e){
-  var b = e.target.closest("button"); if (!b) return;
+function clicPiece(e){
+  var b = e.target.closest("[data-piece]"); if (!b) return;
   var n = +b.getAttribute("data-piece"); if (n === PIECE) return;
   PIECE = n; try { localStorage.setItem(CLE_PIECE, String(n)); } catch (x) {}
   actuel = null; choix = {}; plagesEnvoyees = false; minConsigne = null; minRun = null; minLue = false;
   retour("", ""); retourPlages("", ""); retourMin("", "");
   if (dernier) afficher(dernier);
   dessinerMinuterie(); ecranJeton(); courbe();
-});
+}
+el("choix-piece").addEventListener("click", clicPiece);
+el("pieces").addEventListener("click", clicPiece);
 
 /* ===== Programmation : semaine en barres, puis éditeur des 6 plages ===== */
 function minutes(hhmm){ var t = hhmm.split(":"); return +t[0] * 60 + +t[1]; }
@@ -330,7 +360,7 @@ function dessinerPlages(){
   plagesChoix.forEach(function(x, i){
     if (bisDe[i] !== undefined) return;   // dessinée sous sa plage
     var inactive = !x.jours.length, b = bisDeLaPlage(i);
-    html += '<div class="plage' + (inactive ? " inactive" : "") + '" data-i="' + i + '"><div class="titre"><b>Plage ' + x.plage + '</b><span>' +
+    html += '<div class="groupe"><div class="plage' + (inactive ? " inactive" : "") + '" data-i="' + i + '"><div class="titre"><b>Plage ' + x.plage + '</b><span>' +
         (inactive ? "inactive" : x.jours.length === 7 ? "tous les jours" : x.jours.length + " jour(s)") +
         (!inactive && b < 0 ? '<button type="button" class="ajout" data-action="bis"' + (emplacementLibre(i) < 0 ? ' disabled title="Les 6 emplacements sont pris"' : '') + '>＋ ' + x.plage + '-bis</button>' : '') +
       '</span></div>' +
@@ -343,6 +373,7 @@ function dessinerPlages(){
         heuresHtml(y) +
         (chevauche(x, y) ? '<div class="note">Les deux horaires se chevauchent : le confort couvre simplement les deux.</div>' : '') + '</div>';
     }
+    html += '</div>';
   });
   el("plages").innerHTML = html;
   el("envoyer-plages").disabled = JSON.stringify(plagesChoix) === JSON.stringify(plagesActuelles);
@@ -545,7 +576,7 @@ el("min-annuler").addEventListener("click", function(){
 });
 
 /* ===== Jeton (sur cet appareil seulement) ===== */
-function ecranJeton(){ var a = !!jeton(); el("reglages").hidden = !a; el("minuterie").hidden = !a; el("min-commandes").hidden = !a; el("plages-edit").hidden = !a; el("pied").hidden = !a; el("jeton").hidden = a; if (a) { dessinerMinuterie(); lireMinuterie(); } ligneMinuterie(); }
+function ecranJeton(){ var a = !!jeton(); document.body.className = a ? "avec-jeton" : ""; el("reglages").hidden = !a; el("minuterie").hidden = !a; el("min-commandes").hidden = !a; el("plages-edit").hidden = !a; el("pied").hidden = !a; el("jeton").hidden = a; if (a) { dessinerMinuterie(); lireMinuterie(); } ligneMinuterie(); }
 el("jeton-ok").addEventListener("click", function(){
   var v = el("jeton-saisie").value.trim(); if (!v) return;
   try { localStorage.setItem(CLE_JETON, v); } catch (e) {}
