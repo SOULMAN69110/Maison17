@@ -14,6 +14,8 @@ PERMIS = {
     "recents": lambda v: isinstance(v, int) and 1 <= v <= 20,
     "veille": lambda v: isinstance(v, str) and re.match(r"^(non|dernier|tous|[\w\-]{8,80})$", v) is not None,
     "veille_min": lambda v: isinstance(v, int) and 1 <= v <= 120,
+    # Liens Spotify communs (défaut et par album), chiffrés par la page : jamais en clair, le dépôt est public
+    "musique": lambda v: isinstance(v, str) and re.match(r"^M17v1:[A-Za-z0-9+/=]{40,40000}$", v) is not None,
 }
 
 # Les liens d'albums arrivent chiffrés depuis photos.html (les entrées d'une tâche sont publiques) :

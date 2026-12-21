@@ -289,7 +289,7 @@ html.tele #diapo .vue{will-change:transform,opacity;-webkit-backface-visibility:
     <p class="note">Sans action, les pages défilent toutes seules (les photos 3 fois plus longtemps), à la place de l'écran de veille. La moindre action arrête le défilement sur la page affichée ; il reprend après le délai sans manipulation. Sur cet appareil seulement, tout de suite.</p>
     <div class="ligne"><label for="r-nuit">Mode nuit sur cet appareil</label>
       <select id="r-nuit"><option value="non">Désactivé</option><option value="22-7">De 22 h à 7 h</option><option value="23-7">De 23 h à 7 h</option><option value="0-7">De 0 h à 7 h</option><option value="23-6">De 23 h à 6 h</option><option value="0-6">De 0 h à 6 h</option><option value="22-6">De 22 h à 6 h</option></select></div>
-    <p class="note">🎵 Musique : bouton 🎵 du diaporama, lien d'une playlist Spotify par défaut, ou propre à un album, gardé sur chaque appareil. Bouton allumé, elle démarre et s'arrête avec le diaporama ; éteint, pas de musique.</p>
+    <p class="note">🎵 Musique : bouton 🎵 du diaporama, lien d'une playlist Spotify par défaut, ou propre à un album, commun à tous les appareils s'il est enregistré depuis un appareil avec jeton. Bouton allumé, elle démarre et s'arrête avec le diaporama ; éteint, pas de musique.</p>
     <p class="note">La nuit, à la place des photos : écran noir avec seulement l'heure et la température dehors, en gris très sombre. Sur cet appareil seulement, tout de suite.</p>
     <p class="note">Sur l'accueil, Courbes, Énergie, Bilans et Chauffage. La moindre action (télécommande, toucher, souris) ramène à la page. « Sur cet appareil » s'applique tout de suite, sans Enregistrer, et seulement à cet appareil : par exemple coupé sur l'iPhone, gardé sur la télé.</p>
     <div class="actions"><button id="b-annuler" type="button">Fermer</button><button class="principal" id="b-enregistrer" type="button">Enregistrer</button></div>
@@ -427,6 +427,7 @@ function charger(){
   obtenir("photos/reglages.json", function(r){
     communs = fusion(DEFAUT, r);
     R = jeton() ? communs : fusion(communs, lireLocal());
+    lireMusiqueCommune(r && r.musique, function(){
     obtenir("photos/albums.json", function(d, panne){
       if (!d) { $("contenu").innerHTML = '<div class="message' + (panne ? ' erreur">Impossible de charger la liste des albums.' : '">Aucun album pour l\'instant.') + '</div>'; return; }
       DONNEES = d;
@@ -435,6 +436,7 @@ function charger(){
       if (VEILLE) { lancerVeille(); return; }
       afficherAlbums();
       if (musiqueActive) preparerMusique();   // lecteur prêt d'avance : la musique part dès l'ouverture
+    });
     });
   });
 }
@@ -827,8 +829,7 @@ function dessinerCarte(lat, lon){
 $("b-lieu").onclick = basculerLieu;
 
 /* ===== Musique (🎵) =====
-   Lecteur officiel de Spotify (open.spotify.com/embed) pour une playlist, un album, un titre…, choisi sur
-   chaque appareil (clé « maison17-musique », jamais envoyé ailleurs : le dépôt est public). Morceaux entiers si
+   Lecteur officiel de Spotify (open.spotify.com/embed) pour une playlist, un album, un titre…. Morceaux entiers si
    le navigateur est connecté à Spotify, sinon extraits de 30 s (règle de Spotify). Le bouton 🎵 est un
    interrupteur, retenu sur l'appareil (« maison17-musique-active ») : éteint, aucune musique, et l'éteindre la coupe
    aussitôt. Allumé, le lecteur se montre et se cache avec les boutons du diaporama.
@@ -838,12 +839,25 @@ $("b-lieu").onclick = basculerLieu;
 var CLE_MUSIQUE = "maison17-musique", CLE_MUSIQUE_ACTIVE = "maison17-musique-active", musiqueActive = false;
 var spotifyApi = null, spotifyAttendu = false, lecteur = null, lecteurUri = "", lecteurPret = false;
 var musiqueJoue = false, musiqueDemandee = false, musiqueReprendre = false, musiqueDejaJouee = false, musiqueVerif = null;
-/* Un lien par album possible (clé « maison17-musique-albums » : { identifiant de l'album: lien }), sinon le lien par défaut */
-var CLE_MUSIQUE_ALBUMS = "maison17-musique-albums";
+/* Liens communs à tous les appareils : { maj: date, defaut: lien, albums: { identifiant de l'album (ou "tous"): lien } },
+   rangés dans le champ « musique » de photos/reglages.json, chiffrés avec la phrase d'accès (le dépôt est public).
+   Enregistrés depuis un appareil qui a le jeton GitHub, comme les autres réglages ; la dernière version envoyée est gardée
+   sur l'appareil (CLE_MUSIQUE_COMMUNE) en attendant la publication : la plus récente des deux gagne.
+   Les liens propres à l'appareil (CLE_MUSIQUE, CLE_MUSIQUE_ALBUMS) ne servent que là où il n'y a pas de lien commun. */
+var CLE_MUSIQUE_ALBUMS = "maison17-musique-albums", CLE_MUSIQUE_COMMUNE = "maison17-musique-commune";
+var musiqueCommune = { maj: 0, defaut: "", albums: {} };
+function musiqueValable(m){ return m && typeof m === "object" ? { maj: +m.maj || 0, defaut: String(m.defaut || ""), albums: m.albums && typeof m.albums === "object" ? m.albums : {} } : null; }
+function lireMusiqueCommune(chiffre, fini){
+  var garde = null;
+  try { garde = musiqueValable(JSON.parse(localStorage.getItem(CLE_MUSIQUE_COMMUNE))); } catch (e) {}
+  function choisir(m){ musiqueCommune = m && (!garde || m.maj >= garde.maj) ? m : garde || musiqueCommune; fini(); }
+  if (!chiffre || !window.M17) { choisir(null); return; }
+  M17.dechiffrer(chiffre).then(function(t){ return musiqueValable(JSON.parse(t)); })["catch"](function(){ return null; }).then(choisir);
+}
 function liensAlbums(){ try { return JSON.parse(localStorage.getItem(CLE_MUSIQUE_ALBUMS)) || {}; } catch (e) { return {}; } }
 function cleAlbum(){ return album ? (album.tous ? "tous" : String(album.id || album.lien || "")) : ""; }
-function lienDefaut(){ try { return localStorage.getItem(CLE_MUSIQUE) || ""; } catch (e) { return ""; } }
-function lienPropre(){ var c = cleAlbum(); return (c && liensAlbums()[c]) || ""; }
+function lienDefaut(){ if (musiqueCommune.defaut) return musiqueCommune.defaut; try { return localStorage.getItem(CLE_MUSIQUE) || ""; } catch (e) { return ""; } }
+function lienPropre(){ var c = cleAlbum(); return (c && (musiqueCommune.albums[c] || liensAlbums()[c])) || ""; }
 function lienMusique(){ return lienPropre() || lienDefaut(); }
 function marquerMusique(){
   $("b-musique").className = musiqueActive ? "actif" : "";
@@ -860,7 +874,8 @@ function uriSpotify(l){
 function preparerMusique(){
   var l = lienMusique(), u = uriSpotify(l), z = $("musique-lecteur");
   $("musique-lien").value = l;
-  $("musique-origine").textContent = !u ? "Enregistrer pour :" : lienPropre() ? "Musique de cet album" : "Musique par défaut";
+  $("musique-origine").textContent = !u ? "Enregistrer pour :" :
+    (lienPropre() ? "Musique de cet album" : "Musique par défaut") + ((lienPropre() ? musiqueCommune.albums[cleAlbum()] : musiqueCommune.defaut) ? "" : " (cet appareil)");
   if (!u) {
     oublierLecteur();
     z.innerHTML = '<p class="aide">Colle le lien d\'une <b>playlist</b> (ou d\'un album) Spotify : dans Spotify, <b>⋯</b> → <b>Partager</b> → <b>Copier le lien</b>. Il reste sur cet appareil.</p>';
@@ -939,15 +954,49 @@ try { musiqueActive = localStorage.getItem(CLE_MUSIQUE_ACTIVE) === "oui"; } catc
 marquerMusique();
 $("b-musique").onclick = basculerMusique;
 function enregistrerMusique(pourAlbum){
-  var l = $("musique-lien").value.trim(), t, c;
-  if (l && !uriSpotify(l)) { $("musique-origine").textContent = "Lien Spotify non reconnu"; return; }
+  var l = $("musique-lien").value.trim(), u = uriSpotify(l), c = cleAlbum(), avant = musiqueCommune;
+  function dire(t){ $("musique-origine").textContent = t; reveiller(); }
+  if (l && !u) { dire("Lien Spotify non reconnu"); return; }
+  if (u) l = "https://open.spotify.com/" + u.split(":")[1] + "/" + u.split(":")[2];
+  if (!jeton()) {                                    // sans jeton : sur cet appareil, et seulement là où rien n'est commun
+    if (pourAlbum ? avant.albums[c] : avant.defaut) { $("musique-lien").value = lienMusique(); dire("Lien commun : à changer sur un appareil avec jeton"); return; }
+    garderMusiqueLocale(pourAlbum, c, l);
+    appliquerMusique(); dire("Sur cet appareil seulement");
+    return;
+  }
+  /* Avec jeton : les liens déjà saisis sur cet appareil deviennent communs eux aussi, là où il n'y en a pas */
+  var n = { maj: Date.now(), defaut: lienDefaut(), albums: {} }, locaux = liensAlbums(), x;
+  for (x in locaux) n.albums[x] = locaux[x];
+  for (x in avant.albums) n.albums[x] = avant.albums[x];
+  if (!pourAlbum) n.defaut = l; else if (l) n.albums[c] = l; else delete n.albums[c];
+  musiqueCommune = n;
+  var garde = [CLE_MUSIQUE, CLE_MUSIQUE_ALBUMS].map(function(q){ try { return localStorage.getItem(q); } catch (e) { return null; } });
+  try { localStorage.removeItem(CLE_MUSIQUE); localStorage.removeItem(CLE_MUSIQUE_ALBUMS); } catch (e) {}
+  appliquerMusique(); dire("Envoi à tous les appareils…");
+  M17.chiffrer(JSON.stringify(n)).then(function(t){
+    envoyer({ reglages: JSON.stringify({ musique: t }) }, "Musique enregistrée pour tous les appareils.", function(ok){
+      if (ok) {
+        try { localStorage.setItem(CLE_MUSIQUE_COMMUNE, JSON.stringify(n)); } catch (e) {}
+        dire("Envoyé : partout d'ici 3 min");
+      } else {                                       // rien n'est parti : on remet les liens d'avant
+        if (musiqueCommune === n) musiqueCommune = avant;
+        try { if (garde[0]) localStorage.setItem(CLE_MUSIQUE, garde[0]); if (garde[1]) localStorage.setItem(CLE_MUSIQUE_ALBUMS, garde[1]); } catch (e) {}
+        appliquerMusique(); dire("Non enregistré : envoi refusé");
+      }
+    });
+  });
+}
+function garderMusiqueLocale(pourAlbum, c, l){
   try {
     if (pourAlbum) {
-      t = liensAlbums(); c = cleAlbum();
+      var t = liensAlbums();
       if (l) t[c] = l; else delete t[c];             // vide : retour à la musique par défaut
       localStorage.setItem(CLE_MUSIQUE_ALBUMS, JSON.stringify(t));
     } else if (l) localStorage.setItem(CLE_MUSIQUE, l); else localStorage.removeItem(CLE_MUSIQUE);
   } catch (e) {}
+}
+function appliquerMusique(){
+  if (!album || !musiqueActive) return;
   preparerMusique();                                 // recrée le lecteur si le lien a changé (musiqueJoue repasse à faux)
   if (!enPause && !musiqueJoue) lancerMusique();
 }
