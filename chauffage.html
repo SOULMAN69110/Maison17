@@ -42,6 +42,7 @@ h2{margin:4px 0 12px;font-size:24px}
 .mesure{display:flex;flex-direction:column}
 .mesure .lib{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--brume);margin-bottom:4px}
 .grand.vise{color:var(--soleil)}
+.mesure .source{width:0;min-width:100%;font-family:var(--mono);font-size:12px;color:var(--brume);margin-top:4px}
 .mode b{color:var(--soleil)}
 .details{display:flex;flex-wrap:wrap;margin:14px -6px 0}
 .details div{background:var(--nuit);border-radius:10px;padding:8px 12px;margin:6px;min-width:110px}
@@ -197,10 +198,10 @@ a{color:var(--givre)}
     <button class="principal" id="jeton-ok" type="button">Enregistrer sur cet appareil</button>
   </section>
   <section class="carte" id="courbe-carte">
-    <div class="titre-courbe"><div class="etiquette">Température relevée par le radiateur</div>
+    <div class="titre-courbe"><div class="etiquette">Température · capteur Mobile Alerts</div>
       <div class="periodes"><button type="button" data-h="24" class="choisi">24 h</button><button type="button" data-h="168">7 jours</button></div></div>
     <div class="cadre-courbe"><canvas id="courbe"></canvas></div>
-    <div class="legende"><span style="color:var(--soleil)">━</span> radiateur · <span style="color:var(--brume)">┅</span> consigne · <span style="color:var(--givre)">━</span> capteur de la pièce</div>
+    <div class="legende"><span style="color:var(--givre)">━</span> capteur de la pièce · <span style="color:var(--soleil)">┅</span> consigne du radiateur</div>
     <div class="etat" id="courbe-etat"></div>
   </section>
 
@@ -234,6 +235,22 @@ function heure(iso){ return iso ? new Date(iso).toLocaleTimeString("fr-FR", { ho
 
 var actuel = null, choix = {}, dernier = null, courbeLancee = false;   // la courbe attend le 1er relevé (capteur de la pièce)
 
+/* Température de la pièce : capteur Mobile Alerts (data.json), le même que sur le tableau de bord.
+   Capteur muet depuis plus d'une heure : à défaut la sonde du radiateur, en le disant. */
+var mesures = {}, MUET_MIN = 60;
+function rangerMesures(d){
+  if (!d || !d.devices) return;   // lecture ratée : on garde les mesures précédentes, leur âge est affiché
+  mesures = {};
+  d.devices.forEach(function(a){ var m = a.measurement; if (m && typeof m.t1 === "number") mesures[a.deviceid] = { t: m.t1, ts: m.ts || a.lastseen || 0 }; });
+}
+function mesureHtml(p){
+  var m = mesures[CAPTEUR[p.numero]], age = m ? Math.max(0, Math.round((Date.now() / 1000 - m.ts) / 60)) : null;
+  var bon = m && age <= MUET_MIN, t = bon ? m.t : p.temperature;
+  if (typeof t !== "number") return '<div class="grand"><small>en attente du prochain relevé</small></div>';
+  return '<div class="grand">' + deg(t).replace("°", "") + '<small>°C</small></div><div class="source">' +
+    (bon ? "capteur Mobile Alerts · " + (age < 1 ? "à l'instant" : "il y a " + age + " min") : "sonde du radiateur (capteur muet)") + '</div>';
+}
+
 function afficher(j){
   if (!j.disponible) { el("pieces").innerHTML = '<div class="carte etat">Chauffage indisponible (' + (j.raison || "raison inconnue") + ').</div>'; return; }
   dernier = j;
@@ -251,9 +268,7 @@ function afficher(j){
     var ici = p.numero === PIECE;
     return '<section class="carte ' + (ici ? "choisie" : "autre") + '" data-piece="' + p.numero + '"><div class="etiquette">Pièce ' + p.numero + ' · ' + p.nom + '</div>' +
       '<h2>🛁 ' + (NOMS[p.numero] || p.nom) + '</h2>' +
-      '<div class="ligne"><div class="mesure"><span class="lib">Mesuré dans la pièce</span>' +
-        (typeof p.temperature === "number" ? '<div class="grand">' + deg(p.temperature).replace("°", "") + '<small>°C</small></div>'
-          : '<div class="grand"><small>en attente du prochain relevé</small></div>') + '</div>' +
+      '<div class="ligne"><div class="mesure"><span class="lib">Mesuré dans la pièce</span>' + mesureHtml(p) + '</div>' +
       (vise(p) !== null ? '<div class="mesure"><span class="lib">Visé par le radiateur</span><div class="grand vise">' + deg(vise(p)).replace("°", "") + '<small>°C</small></div></div>' : '') +
       '</div><div class="mode">Mode <b>' + p.mode + '</b>' + (vise(p) === null ? ' · ne chauffe pas' : '') + '</div>' +
       '<div class="details"><div><span>Confort</span><b>' + deg(p.consigne_confort) + '</b></div><div><span>Éco</span><b>' + deg(p.consigne_eco) + '</b></div>' +
@@ -425,7 +440,9 @@ function nomPlage(i){ return bisDe[i] !== undefined ? "Plage " + plagesChoix[bis
 function retourPlages(t, c){ var r = el("retour-plages"); r.textContent = t; r.className = "retour " + c; }
 
 function lire(){
-  fetch("chauffage.json?t=" + Date.now(), { cache: "no-store" }).then(function(r){ if (!r.ok) throw new Error(); return r.json(); })
+  function json(u){ return fetch(u + "?t=" + Date.now(), { cache: "no-store" }).then(function(r){ if (!r.ok) throw new Error(); return r.json(); }); }
+  Promise.all([json("chauffage.json"), json("data.json").catch(function(){ return null; })])
+    .then(function(x){ rangerMesures(x[1]); return x[0]; })
     .then(function(j){ afficher(j); if (!courbeLancee) { courbeLancee = true; courbe(); } }).catch(function(){ el("pieces").innerHTML = '<div class="carte etat">État du chauffage illisible pour l\'instant.</div>'; });
 }
 
@@ -588,7 +605,7 @@ el("oublier").addEventListener("click", function(e){
   ecranJeton();
 });
 
-/* ===== Courbe : historique/chauffage-AAAA-MM.csv (radiateur) et mesures-AAAA-MM.csv (capteur de la pièce) ===== */
+/* ===== Courbe : historique/chauffage-AAAA-MM.csv (consigne du radiateur) et mesures-AAAA-MM.csv (capteur de la pièce) ===== */
 var heuresCourbe = 24, graphe = null;
 function csv(nom){
   return fetch("historique/" + nom + "?t=" + Date.now(), { cache: "no-store" }).then(function(r){ return r.ok ? r.text() : ""; })
@@ -600,39 +617,64 @@ function courbe(){
     var mois = {}; [0, heuresCourbe * 3600].forEach(function(d){ var x = new Date((Date.now() / 1000 - d) * 1000); mois[x.getFullYear() + "-" + ("0" + (x.getMonth() + 1)).slice(-2)] = 1; });
     var noms = liste.filter(function(n){ return Object.keys(mois).some(function(m){ return n === "chauffage-" + m + ".csv" || n === "mesures-" + m + ".csv"; }); });
     return Promise.all(noms.map(function(n){ return csv(n).then(function(l){ return { nom: n, lignes: l }; }); })).then(function(fichiers){
-      var rad = [], cons = [], capt = [];
+      var cons = [], capt = [];
       fichiers.forEach(function(f){
         f.lignes.forEach(function(l){
           var t = +l.horodatage; if (!(t >= depuis)) return;
           if (f.nom.indexOf("chauffage-") === 0 && +l.piece === PIECE) {
-            rad.push({ x: t * 1000, y: +l.temperature });
             if (l.consigne !== "") cons.push({ x: t * 1000, y: +l.consigne });
           } else if (f.nom.indexOf("mesures-") === 0 && l.capteur === CAPTEUR[PIECE]) capt.push({ x: t * 1000, y: +l.temp });
         });
       });
-      [rad, cons, capt].forEach(function(a){ a.sort(function(p, q){ return p.x - q.x; }); });
-      el("courbe-etat").textContent = rad.length ? "" : "L'historique du radiateur démarre le 5 novembre 2026 à 13 h 30 : la courbe se remplit au fil des relevés (toutes les 10 min).";
-      dessinerCourbe(rad, cons, capt);
+      [cons, capt].forEach(function(a){ a.sort(function(p, q){ return p.x - q.x; }); });
+      el("courbe-etat").textContent = capt.length ? "" : "Aucune mesure du capteur de la pièce sur cette période.";
+      dessinerCourbe(cons, capt);
     });
   }).catch(function(){ el("courbe-etat").textContent = "Historique illisible pour l'instant."; });
 }
-function dessinerCourbe(rad, cons, capt){
+/* Abscisse : heures rondes, plus ou moins serrées selon la largeur ; minuit porte la date */
+function pasHeures(largeur){
+  if (heuresCourbe > 24) return largeur >= 760 ? 6 : largeur >= 520 ? 12 : 24;
+  return largeur >= 760 ? 1 : largeur >= 480 ? 2 : 3;
+}
+function graduations(axe){
+  var pas = pasHeures(axe.chart.width), d = new Date(axe.min), t = [];
+  d.setHours(0, 0, 0, 0);
+  while (d.getTime() <= axe.max) {
+    if (d.getTime() >= axe.min) t.push({ value: d.getTime() });
+    d.setHours(d.getHours() + pas);
+  }
+  axe.ticks = t;
+}
+function texteGraduation(v){
+  var d = new Date(v), h = d.getHours();
+  if (h) return h + " h";
+  var jour = d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });
+  return pasHeures(this.chart.width) === 24 ? jour : ["0 h", jour];
+}
+function minuit(c){ return c.tick && new Date(c.tick.value).getHours() === 0; }
+/* Valeur d'une série à l'instant x : le dernier relevé avant lui */
+function valeurA(liste, x){ var y = null; for (var i = 0; i < liste.length && liste[i].x <= x; i++) y = liste[i].y; return y; }
+function dessinerCourbe(cons, capt){
   if (typeof Chart === "undefined") { el("courbe-etat").textContent = "Bibliothèque des graphiques non chargée."; return; }
   var jeux = [
-    { label: "Radiateur", data: rad, borderColor: "#f0c36a", backgroundColor: "#f0c36a", borderWidth: 2.5, pointRadius: 0, tension: .25 },
-    { label: "Consigne", data: cons, borderColor: "#8a99a5", borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, stepped: true },
-    { label: "Capteur", data: capt, borderColor: "#7cc4e8", borderWidth: 1.5, pointRadius: 0, tension: .25 }
+    { label: "Capteur", data: capt, borderColor: "#7cc4e8", backgroundColor: "#7cc4e8", borderWidth: 2.5, pointRadius: 0, tension: .25 },
+    { label: "Consigne", data: cons, borderColor: "#f0c36a", backgroundColor: "#f0c36a", borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, stepped: true }
   ];
-  if (graphe) { graphe.data.datasets = jeux; graphe.options.scales.x.min = Date.now() - heuresCourbe * 3600000; graphe.update(); return; }
+  var fin = Date.now(), debut = fin - heuresCourbe * 3600000;
+  if (graphe) { graphe.data.datasets = jeux; graphe.options.scales.x.min = debut; graphe.options.scales.x.max = fin; graphe.update(); return; }
   graphe = new Chart(el("courbe"), { type: "line", data: { datasets: jeux }, options: {
-    responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
-    plugins: { legend: { display: false }, tooltip: { callbacks: { title: function(c){ return c.length ? new Date(c[0].parsed.x).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : ""; }, label: function(c){ return c.dataset.label + " : " + deg(c.parsed.y); } } } },
+    responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "nearest", axis: "x", intersect: false },
+    plugins: { legend: { display: false }, tooltip: { displayColors: false, filter: function(c, i){ return i === 0; }, callbacks: {
+      title: function(c){ return c.length ? new Date(c[0].parsed.x).toLocaleString("fr-FR", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""; },
+      /* capteur et consigne ne sont pas relevés à la même minute : les deux valeurs à l'instant pointé */
+      label: function(c){ return c.chart.data.datasets.map(function(s){ return s.label + " : " + deg(valeurA(s.data, c.parsed.x)); }); }
+    } } },
     scales: {
-      x: { type: "linear", min: Date.now() - heuresCourbe * 3600000, max: Date.now(), grid: { color: "#26313a" }, ticks: { color: "#8a99a5", maxTicksLimit: 7, callback: function(v){
-        var d = new Date(v);
-        return heuresCourbe > 24 ? d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }) : d.getHours() + " h" + (d.getMinutes() ? ("0" + d.getMinutes()).slice(-2) : "");
-      } } },
-      y: { grid: { color: "#26313a" }, ticks: { color: "#8a99a5", callback: function(v){ return v + "°"; } } }
+      x: { type: "linear", min: debut, max: fin, afterBuildTicks: graduations,
+        grid: { color: function(c){ return minuit(c) ? "#4a5b68" : "#26313a"; } },
+        ticks: { color: "#8a99a5", autoSkip: false, maxRotation: 0, font: { size: 11 }, callback: texteGraduation } },
+      y: { grid: { color: "#26313a" }, ticks: { color: "#8a99a5", callback: function(v){ return String(v).replace(".", ",") + "°"; } } }
     } } });
 }
 document.querySelector(".periodes").addEventListener("click", function(e){
