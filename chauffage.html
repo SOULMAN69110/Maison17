@@ -44,6 +44,7 @@ h2{margin:4px 0 12px;font-size:24px}
 .grand.vise{color:var(--soleil)}
 .mesure .source{width:0;min-width:100%;font-family:var(--mono);font-size:12px;color:var(--brume);margin-top:4px}
 .mode b{color:var(--soleil)}
+.ecart{font-family:var(--mono);font-size:13px;color:var(--alerte);border:1px solid var(--alerte);border-radius:10px;padding:8px 12px;margin-top:10px}
 .details{display:flex;flex-wrap:wrap;margin:14px -6px 0}
 .details div{background:var(--nuit);border-radius:10px;padding:8px 12px;margin:6px;min-width:110px}
 .details span{display:block;font-family:var(--mono);font-size:12px;color:var(--brume)}
@@ -229,6 +230,20 @@ function vise(p){
   if (p.mode_code === 2 && typeof p.consigne_actuelle === "number") return p.consigne_actuelle;
   return null;
 }
+/* Écart entre le réglage demandé (serveur Home-SmartLink) et ce que le radiateur annonce lui-même dans son état
+   (etat_brut, ex. R3D0M3S0C38A42… : M = son mode, C = sa consigne en demi-degrés). Rien si l'état est illisible. */
+var MODES_RADIATEUR = { 0: "Arrêt", 1: "Hors-gel", 2: "Éco", 3: "Manuel", 4: "Programme", 7: "Programme" };
+function ecart(p){
+  var m = /^R\d+D\d+M(\d+)S\d+C(\d+)/.exec(p.etat_brut || "");
+  if (!m) return "";
+  var mr = +m[1], cr = +m[2] / 2, manu = typeof p.consigne_manuelle === "number" ? p.consigne_manuelle : null;
+  var attendus = { 1: [0], 2: [1], 3: manu !== null && Math.abs(manu - 13) < 0.1 ? [2] : [3], 4: [4, 7] }[p.mode_code];
+  if (!attendus) return "";
+  var txt = "";
+  if (attendus.indexOf(mr) < 0) txt = "le radiateur est encore en " + (MODES_RADIATEUR[mr] || "mode " + mr) + " au lieu de " + p.mode;
+  else if (p.mode_code === 3 && mr === 3 && manu !== null && Math.abs(cr - manu) > 0.1) txt = "le radiateur vise " + deg(cr) + " au lieu de " + deg(manu);
+  return txt ? '<div class="ecart">⚠ Réglage pas encore pris : ' + txt + '. Si cela dure, renvoyer le réglage ou vérifier dans l\'appli Home-SmartLink.</div>' : "";
+}
 function deg(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toString().replace(".", ",") + "°" : "—"; }
 function jeton(){ try { return localStorage.getItem(CLE_JETON) || ""; } catch (e) { return ""; } }
 function heure(iso){ return iso ? new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "—"; }
@@ -270,7 +285,7 @@ function afficher(j){
       '<h2>🛁 ' + (NOMS[p.numero] || p.nom) + '</h2>' +
       '<div class="ligne"><div class="mesure"><span class="lib">Mesuré dans la pièce</span>' + mesureHtml(p) + '</div>' +
       (vise(p) !== null ? '<div class="mesure"><span class="lib">Visé par le radiateur</span><div class="grand vise">' + deg(vise(p)).replace("°", "") + '<small>°C</small></div></div>' : '') +
-      '</div><div class="mode">Mode <b>' + p.mode + '</b>' + (vise(p) === null ? ' · ne chauffe pas' : '') + '</div>' +
+      '</div><div class="mode">Mode <b>' + p.mode + '</b>' + (vise(p) === null ? ' · ne chauffe pas' : '') + '</div>' + ecart(p) +
       '<div class="details"><div><span>Confort</span><b>' + deg(p.consigne_confort) + '</b></div><div><span>Éco</span><b>' + deg(p.consigne_eco) + '</b></div>' +
       '<div><span>Manuelle</span><b>' + deg(p.consigne_manuelle) + '</b></div>' +
       '<div><span>Détection fenêtre ouverte</span><b>' + (p.fenetre_ouverte_detection ? "activée" : "désactivée") + '</b></div>' +
