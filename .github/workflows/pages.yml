@@ -86,6 +86,10 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/chauffage-minuterie.yml/runs?per_page=5" > minuteries.json || echo '{}' > minuteries.json
           python3 outils/minuterie.py site/chauffage.json minuteries.json
 
+      - name: Retenir les jours des plages du chauffage (pour les plages désactivées)
+        continue-on-error: true
+        run: python3 outils/plages.py site/chauffage.json
+
       - name: Récupérer la pression (Open-Meteo)
         run: |
           curl -sS -m 30 "https://api.open-meteo.com/v1/forecast?latitude=45.73&longitude=4.80&current=pressure_msl&timeformat=unixtime" -o meteo.json || echo '{}' > meteo.json

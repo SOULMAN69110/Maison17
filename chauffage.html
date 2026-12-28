@@ -84,13 +84,18 @@ a{color:var(--givre)}
 .plage{border-top:1px solid var(--trait);padding:12px 0}
 .plage .titre{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .plage .titre span{font-family:var(--mono);font-size:12px;color:var(--brume)}
-.plage.inactive .heures{opacity:.45}
+.plage.inactive .heures,.plage.inactive .jours{opacity:.5}
+.plage .jours button:disabled{opacity:1}
+.plage .bascule{font-family:var(--mono);font-size:13px;padding:7px 12px;margin-left:10px;min-width:118px;white-space:nowrap}
+.plage .bascule::before{content:"○ "} .plage .bascule[aria-checked=true]::before{content:"● "}
+.plage .bascule[aria-checked=true]{border-color:var(--ok);color:var(--ok)}
+.plage .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 /* Plage N-bis : 2e horaire de la plage N, mêmes jours, sur un emplacement libre du radiateur */
 .plage.bis{border-top:1px dashed var(--trait);margin-left:22px;padding-top:10px}
 .plage.bis .titre b{color:var(--soleil)}
 .plage .titre b{white-space:nowrap;margin-right:8px}
 .plage .titre span{text-align:right}
-.plage .ajout,.plage .retirer{font-family:var(--mono);font-size:13px;padding:7px 12px;margin-left:10px}
+.plage .ajout,.plage .retirer{font-family:var(--mono);font-size:13px;padding:7px 12px;margin-left:10px;white-space:nowrap}
 .plage .note{font-family:var(--mono);font-size:12px;color:var(--brume);margin-top:6px}
 .jours{display:flex;flex-wrap:wrap;margin:0 -3px 8px}
 .jours button{width:40px;padding:8px 0;margin:3px;font-family:var(--mono);font-size:13px}
@@ -181,7 +186,7 @@ a{color:var(--givre)}
 
   <section class="carte" id="plages-edit" hidden>
     <div class="etiquette">Modifier les plages</div>
-    <div class="etat" style="margin:6px 0 4px">6 plages au plus. Pour chacune : les jours concernés et l'horaire de confort (par 10 min, sans passer minuit). Aucun jour coché = plage inactive. « ＋ N-bis » ajoute un 2<sup>e</sup> horaire aux mêmes jours (il prend un des 6 emplacements libres).</div>
+    <div class="etat" style="margin:6px 0 4px">6 plages au plus. Pour chacune : les jours concernés et l'horaire de confort (par 10 min, sans passer minuit). Le bouton « Active / Désactivée » coupe une plage sans la perdre : ses jours et son horaire reviennent quand on la réactive (à valider par « Envoyer la programmation »). Une plage « Libre » n'a jamais servi ou a été vidée. « ＋ N-bis » ajoute un 2<sup>e</sup> horaire aux mêmes jours (il prend un des 6 emplacements libres).</div>
     <div id="plages"></div>
     <button class="principal" id="envoyer-plages" type="button" disabled>Envoyer la programmation</button>
     <div class="retour" id="retour-plages"></div>
@@ -339,8 +344,12 @@ function semaine(p){
 }
 
 var plagesActuelles = [], plagesChoix = [], plagesEnvoyees = false;
+/* Chaque plage : { plage, debut, fin, jours, active }. Le radiateur n'a pas d'interrupteur : une plage désactivée lui est
+   envoyée sans aucun jour, et ses jours reviennent du robot (« jours_avant », outils/plages.py).
+   Emplacement libre = aucun jour, même retenu. Vider une plage : sans jour, à l'horaire VIDE, le robot oublie ses jours. */
+var VIDE = { debut: "00:00", fin: "00:10" };   // même marque dans outils/plages.py
 /* Plages N-bis : bisDe[i] = j quand l'emplacement i sert de 2e horaire à la plage j (mêmes jours).
-   Rien n'est gardé à part : au chargement, deux plages actives qui ont exactement les mêmes jours forment une paire,
+   Rien n'est gardé à part : au chargement, deux plages qui ont exactement les mêmes jours forment une paire,
    la plus matinale est la plage N, l'autre sa « bis ». */
 var bisDe = {};
 function memesJours(a, b){ return a.jours.length > 0 && a.jours.join() === b.jours.join(); }
@@ -361,7 +370,10 @@ function editeurPlages(p){
     el("plages").innerHTML = '<div class="etat">Ce radiateur est en programmation simplifiée (matin, journée, soir). Passe-le en programmation avancée dans l\'appli Home-SmartLink pour modifier les plages ici.</div>';
     el("envoyer-plages").hidden = true; return;
   }
-  plagesActuelles = p.plages.filter(function(x){ return x.plage <= 6; }).map(function(x){ return { plage: x.plage, debut: x.debut, fin: x.fin, jours: x.jours.slice() }; });
+  el("envoyer-plages").hidden = false;
+  plagesActuelles = p.plages.filter(function(x){ return x.plage <= 6; }).map(function(x){
+    return { plage: x.plage, debut: x.debut, fin: x.fin, jours: (x.jours.length ? x.jours : x.jours_avant || []).slice(), active: x.jours.length > 0 };
+  });
   plagesChoix = JSON.parse(JSON.stringify(plagesActuelles));
   trouverBis();
   dessinerPlages();
@@ -381,32 +393,59 @@ function emplacementLibre(p){
   for (var t = 0; t < n; t++) { var i = (p + 1 + t) % n; if (!plagesChoix[i].jours.length && bisDe[i] === undefined && i !== p) return i; }
   return -1;
 }
+function coupee(x){ return !x.active && x.jours.length > 0; }   // désactivée, mais ses jours sont retenus
 function heuresHtml(x){
-  return '<div class="heures"><select data-champ="debut">' + optionsHeures(x.debut) + '</select><span>→</span><select data-champ="fin">' + optionsHeures(x.fin) + '</select></div>';
+  var v = coupee(x) ? " disabled" : "";
+  return '<div class="heures"><select data-champ="debut"' + v + '>' + optionsHeures(x.debut) + '</select><span>→</span><select data-champ="fin"' + v + '>' + optionsHeures(x.fin) + '</select></div>';
 }
-function chevauche(a, b){ return minutes(a.debut) < minutes(b.fin) && minutes(b.debut) < minutes(a.fin); }
+function basculeHtml(x, nom){
+  return '<button type="button" class="bascule" role="switch" aria-checked="' + x.active + '" aria-label="' + nom + '" data-action="bascule">' + (x.active ? "Active" : x.jours.length ? "Désactivée" : "Libre") + '</button>';
+}
+function chevauche(a, b){ return a.active && b.active && minutes(a.debut) < minutes(b.fin) && minutes(b.debut) < minutes(a.fin); }
 function dessinerPlages(){
   var html = "";
   plagesChoix.forEach(function(x, i){
     if (bisDe[i] !== undefined) return;   // dessinée sous sa plage
-    var inactive = !x.jours.length, b = bisDeLaPlage(i);
-    html += '<div class="groupe"><div class="plage' + (inactive ? " inactive" : "") + '" data-i="' + i + '"><div class="titre"><b>Plage ' + x.plage + '</b><span>' +
-        (inactive ? "inactive" : x.jours.length === 7 ? "tous les jours" : x.jours.length + " jour(s)") +
-        (!inactive && b < 0 ? '<button type="button" class="ajout" data-action="bis"' + (emplacementLibre(i) < 0 ? ' disabled title="Les 6 emplacements sont pris"' : '') + '>＋ ' + x.plage + '-bis</button>' : '') +
-      '</span></div>' +
-      '<div class="jours">' + JOURS.map(function(j, d){ return '<button type="button" data-jour="' + d + '" class="' + (x.jours.indexOf(d) >= 0 ? "choisi" : "") + '">' + j.slice(0, 2) + '</button>'; }).join("") + '</div>' +
+    var b = bisDeLaPlage(i), v = coupee(x);
+    html += '<div class="groupe"><div class="plage' + (x.active ? "" : " inactive") + '" data-i="' + i + '"><div class="titre"><b>Plage ' + x.plage + '</b><div class="actions">' +
+        (x.active && b < 0 ? '<button type="button" class="ajout" data-action="bis"' + (emplacementLibre(i) < 0 ? ' disabled title="Les 6 emplacements sont pris"' : '') + '>＋ ' + x.plage + '-bis</button>' : '') +
+        (v && b < 0 ? '<button type="button" class="retirer" data-action="retirer" aria-label="Vider la plage ' + x.plage + '">✕ Vider</button>' : '') +
+        basculeHtml(x, "Plage " + x.plage) + '</div></div>' +
+      '<div class="jours">' + JOURS.map(function(j, d){ return '<button type="button" data-jour="' + d + '"' + (v ? " disabled" : "") + ' class="' + (x.jours.indexOf(d) >= 0 ? "choisi" : "") + '">' + j.slice(0, 2) + '</button>'; }).join("") + '</div>' +
       heuresHtml(x) + '</div>';
     if (b >= 0) {
       var y = plagesChoix[b];
-      html += '<div class="plage bis" data-i="' + b + '"><div class="titre"><b>Plage ' + x.plage + '-bis</b><span>mêmes jours · emplacement&nbsp;' + y.plage +
-          '<button type="button" class="retirer" data-action="retirer" aria-label="Retirer la plage ' + x.plage + '-bis">✕ Retirer</button></span></div>' +
-        heuresHtml(y) +
-        (chevauche(x, y) ? '<div class="note">Les deux horaires se chevauchent : le confort couvre simplement les deux.</div>' : '') + '</div>';
+      html += '<div class="plage bis' + (y.active ? "" : " inactive") + '" data-i="' + b + '"><div class="titre"><b>Plage ' + x.plage + '-bis</b><div class="actions">' +
+          '<button type="button" class="retirer" data-action="retirer" aria-label="Retirer la plage ' + x.plage + '-bis">✕ Retirer</button>' + basculeHtml(y, "Plage " + x.plage + "-bis") + '</div></div>' +
+        heuresHtml(y) + '<div class="note">mêmes jours · emplacement ' + y.plage +
+        (chevauche(x, y) ? ' · les deux horaires se chevauchent : le confort couvre simplement les deux' : '') + '</div></div>';
     }
     html += '</div>';
   });
   el("plages").innerHTML = html;
   el("envoyer-plages").disabled = JSON.stringify(plagesChoix) === JSON.stringify(plagesActuelles);
+}
+/* Vider un emplacement ; s'il était déjà libre sur le radiateur, il est rendu tel qu'il était */
+function vider(i){
+  var x = plagesChoix[i], avant = plagesActuelles[i], h = avant.jours.length ? VIDE : avant;
+  x.jours = []; x.active = false; x.debut = h.debut; x.fin = h.fin;
+  delete bisDe[i];
+}
+/* Horaire proposé quand celui de l'emplacement n'est pas utilisable (jamais réglé, ou vidé) */
+function horaireParDefaut(x){
+  if (minutes(x.fin) <= minutes(x.debut) || (x.debut === VIDE.debut && x.fin === VIDE.fin)) { x.debut = "06:00"; x.fin = "08:00"; }
+}
+function basculer(i){
+  var x = plagesChoix[i], avant = plagesActuelles[i];
+  if (!x.active) {
+    if (!x.jours.length) { x.jours = [0, 1, 2, 3, 4, 5, 6]; horaireParDefaut(x); }
+    x.active = true; return;
+  }
+  /* Plage pas encore envoyée : rien à retenir, l'emplacement redevient libre */
+  if (!avant.jours.length) { var b = bisDeLaPlage(i); if (b >= 0) delete bisDe[b]; vider(i); return; }
+  /* Le robot ne connaît que les jours déjà envoyés : ce sont eux qui reviendront */
+  x.active = false;
+  if (x.jours.join() !== avant.jours.join()) { x.jours = avant.jours.slice(); trouverBis(); }
 }
 el("plages").addEventListener("click", function(e){
   var bloc = e.target.closest(".plage"); if (!bloc) return;
@@ -414,23 +453,28 @@ el("plages").addEventListener("click", function(e){
   if (action === "bis") {
     var k = emplacementLibre(i); if (k < 0) return;
     var y = plagesChoix[k];
-    y.jours = x.jours.slice();
+    y.jours = x.jours.slice(); y.active = true;
     /* horaire proposé : le soir si la plage N est le matin, sinon le matin */
     if (minutes(x.fin) <= 14 * 60) { y.debut = "18:00"; y.fin = "21:00"; } else { y.debut = "06:00"; y.fin = "08:00"; }
     bisDe[k] = i;
     dessinerPlages(); return;
   }
-  if (action === "retirer") {
-    x.jours = []; delete bisDe[i];
-    var avant = plagesActuelles[i];
-    if (avant && !avant.jours.length) { x.debut = avant.debut; x.fin = avant.fin; }   // emplacement rendu tel qu'il était
-    dessinerPlages(); return;
+  if (action === "retirer") { vider(i); dessinerPlages(); return; }
+  if (action === "bascule") {
+    basculer(i); dessinerPlages();
+    var c = el("plages").querySelector('.plage[data-i="' + i + '"] .bascule'); if (c) c.focus();   // la télécommande reste sur le bouton
+    return;
   }
   var d = e.target.getAttribute("data-jour"); if (d === null) return;
-  var n = x.jours.indexOf(+d);
+  var n = x.jours.indexOf(+d), b = bisDeLaPlage(i);
   if (n >= 0) x.jours.splice(n, 1); else { x.jours.push(+d); x.jours.sort(); }
-  var b = bisDeLaPlage(i);
-  if (b >= 0) { plagesChoix[b].jours = x.jours.slice(); if (!x.jours.length) delete bisDe[b]; }   // la bis suit les jours de sa plage
+  if (x.jours.length && !x.active) { x.active = true; horaireParDefaut(x); }   // premier jour coché sur un emplacement libre
+  if (b >= 0) {
+    if (coupee(plagesChoix[b])) delete bisDe[b];   // bis désactivée : elle garde ses jours et devient une plage à part
+    else if (x.jours.length) plagesChoix[b].jours = x.jours.slice();   // la bis suit les jours de sa plage
+    else vider(b);
+  }
+  if (!x.jours.length) x.active = false;   // plus aucun jour : emplacement vidé à l'envoi (l'horaire reste affiché d'ici là)
   dessinerPlages();
 });
 el("plages").addEventListener("change", function(e){
@@ -439,11 +483,13 @@ el("plages").addEventListener("change", function(e){
   dessinerPlages();
 });
 el("envoyer-plages").addEventListener("click", function(){
-  var faux = plagesChoix.filter(function(x){ return x.jours.length && minutes(x.fin) <= minutes(x.debut); });
-  if (faux.length) { retourPlages(nomPlage(plagesChoix.indexOf(faux[0])) + " : la fin doit être après le début (une plage ne passe pas minuit).", "erreur"); return; }
   var changees = plagesChoix.filter(function(x, i){ return JSON.stringify(x) !== JSON.stringify(plagesActuelles[i]); });
+  var faux = changees.filter(function(x){ return minutes(x.fin) <= minutes(x.debut); });
+  if (faux.length) { retourPlages(nomPlage(plagesChoix.indexOf(faux[0])) + " : la fin doit être après le début (une plage ne passe pas minuit).", "erreur"); return; }
+  changees.forEach(function(x){ if (!x.jours.length) { x.debut = VIDE.debut; x.fin = VIDE.fin; } });
+  var envoi = changees.map(function(x){ return { plage: x.plage, debut: x.debut, fin: x.fin, jours: x.active ? x.jours : [] }; });
   el("envoyer-plages").disabled = true; retourPlages("Envoi…", "");
-  envoyer({ piece: String(PIECE), plages: JSON.stringify(changees) }, function(ok, msg){
+  envoyer({ piece: String(PIECE), plages: JSON.stringify(envoi) }, function(ok, msg){
     retourPlages(msg, ok ? "ok" : "erreur");
     if (ok) {
       plagesActuelles = JSON.parse(JSON.stringify(plagesChoix)); plagesEnvoyees = true; dessinerPlages();
