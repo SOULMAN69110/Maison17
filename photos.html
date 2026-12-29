@@ -427,7 +427,7 @@ function charger(){
   obtenir("photos/reglages.json", function(r){
     communs = fusion(DEFAUT, r);
     R = jeton() ? communs : fusion(communs, lireLocal());
-    lireMusiqueCommune(r && r.musique, function(){
+    lireMusiqueCommune(!!r, r && r.musique, function(){
     obtenir("photos/albums.json", function(d, panne){
       if (!d) { $("contenu").innerHTML = '<div class="message' + (panne ? ' erreur">Impossible de charger la liste des albums.' : '">Aucun album pour l\'instant.') + '</div>'; return; }
       DONNEES = d;
@@ -847,12 +847,41 @@ var musiqueJoue = false, musiqueDemandee = false, musiqueReprendre = false, musi
 var CLE_MUSIQUE_ALBUMS = "maison17-musique-albums", CLE_MUSIQUE_COMMUNE = "maison17-musique-commune";
 var musiqueCommune = { maj: 0, defaut: "", albums: {} };
 function musiqueValable(m){ return m && typeof m === "object" ? { maj: +m.maj || 0, defaut: String(m.defaut || ""), albums: m.albums && typeof m.albums === "object" ? m.albums : {} } : null; }
-function lireMusiqueCommune(chiffre, fini){
+function lireMusiqueCommune(lu, chiffre, fini){
   var garde = null;
   try { garde = musiqueValable(JSON.parse(localStorage.getItem(CLE_MUSIQUE_COMMUNE))); } catch (e) {}
   function choisir(m){ musiqueCommune = m && (!garde || m.maj >= garde.maj) ? m : garde || musiqueCommune; fini(); }
-  if (!chiffre || !window.M17) { choisir(null); return; }
-  M17.dechiffrer(chiffre).then(function(t){ return musiqueValable(JSON.parse(t)); })["catch"](function(){ return null; }).then(choisir);
+  if (!window.M17 || !lu) { choisir(null); return; }                       // réglages injoignables : rien à en conclure
+  if (!chiffre) { choisir(null); partagerMusique(musiqueValable({})); return; }
+  M17.dechiffrer(chiffre).then(function(t){ return musiqueValable(JSON.parse(t)); })["catch"](function(){ return null; })
+    .then(function(m){ choisir(m); if (m) partagerMusique(m); });
+}
+/* À l'ouverture de la page, sur un appareil avec jeton : les liens restés sur cet appareil (saisis avant les liens communs,
+   ou avant le jeton) et un envoi jamais arrivé sur le site partent pour tous les appareils. « publiee » = ce que donne le site.
+   Un lien commun déjà publié gagne toujours ; un essai toutes les 10 min au plus, le temps de la publication. */
+var CLE_MUSIQUE_ESSAI = "maison17-musique-essai";
+function partagerMusique(publiee){
+  if (VEILLE || !jeton()) return;
+  try {
+    var locaux = liensAlbums(), defaut = localStorage.getItem(CLE_MUSIQUE) || "", x, reste = false;
+    for (x in locaux) if (publiee.albums[x]) delete locaux[x]; else reste = true;
+    if (publiee.defaut) defaut = "";
+    if (reste) localStorage.setItem(CLE_MUSIQUE_ALBUMS, JSON.stringify(locaux)); else localStorage.removeItem(CLE_MUSIQUE_ALBUMS);
+    if (!defaut) localStorage.removeItem(CLE_MUSIQUE);
+    if (!reste && !defaut && musiqueCommune.maj <= publiee.maj) return;    // tout est déjà commun
+    if (Date.now() - Math.max(+localStorage.getItem(CLE_MUSIQUE_ESSAI) || 0, musiqueCommune.maj) < 10 * 60000) return;
+    localStorage.setItem(CLE_MUSIQUE_ESSAI, String(Date.now()));
+    var n = { maj: Date.now(), defaut: musiqueCommune.defaut || defaut, albums: {} };
+    for (x in locaux) n.albums[x] = locaux[x];
+    for (x in musiqueCommune.albums) n.albums[x] = musiqueCommune.albums[x];
+    M17.chiffrer(JSON.stringify(n)).then(function(t){
+      envoyer({ reglages: JSON.stringify({ musique: t }) }, "Liens Spotify de cet appareil envoyés à tous les autres.", function(ok){
+        if (!ok || musiqueCommune.maj > n.maj) return;                     // enregistré à la main entre-temps : c'est lui qui compte
+        musiqueCommune = n;
+        try { localStorage.setItem(CLE_MUSIQUE_COMMUNE, JSON.stringify(n)); } catch (e) {}
+      });
+    });
+  } catch (e) {}
 }
 function liensAlbums(){ try { return JSON.parse(localStorage.getItem(CLE_MUSIQUE_ALBUMS)) || {}; } catch (e) { return {}; } }
 function cleAlbum(){ return album ? (album.tous ? "tous" : String(album.id || album.lien || "")) : ""; }
@@ -878,7 +907,8 @@ function preparerMusique(){
     (lienPropre() ? "Musique de cet album" : "Musique par défaut") + ((lienPropre() ? musiqueCommune.albums[cleAlbum()] : musiqueCommune.defaut) ? "" : " (cet appareil)");
   if (!u) {
     oublierLecteur();
-    z.innerHTML = '<p class="aide">Colle le lien d\'une <b>playlist</b> (ou d\'un album) Spotify : dans Spotify, <b>⋯</b> → <b>Partager</b> → <b>Copier le lien</b>. Il reste sur cet appareil.</p>';
+    z.innerHTML = '<p class="aide">Colle le lien d\'une <b>playlist</b> (ou d\'un album) Spotify : dans Spotify, <b>⋯</b> → <b>Partager</b> → <b>Copier le lien</b>. ' +
+      (jeton() ? 'Il servira à tous les appareils.' : 'Sans jeton ici, il restera sur cet appareil.') + '</p>';
     return;
   }
   if (lecteur && lecteurUri === u) return;
